@@ -1,0 +1,10 @@
+[Unit]
+Description=Render the family calendar and refresh the e-paper if it changed
+
+[Service]
+Type=oneshot
+# Without its clock synced after boot, the Pi would show the wrong day.
+ExecCondition=/bin/sh -c 'test "$(timedatectl show -p NTPSynchronized --value)" = yes'
+WorkingDirectory=%h/famcal/app
+Environment=PYTHONPATH=src
+ExecStart=%h/famcal/venv/bin/python -m famcal --display --out %h/famcal/last.png --state %h/famcal/shown.png --only-changed

@@ -1,7 +1,7 @@
 # famcal
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
-Portrait, this week and next as two columns of days; past days keep only their date, weekends are dithered
+Portrait, three weeks as columns of days; past days keep only their date, weekends are dithered
 light red, today has a red frame. Drawn upright and turned by `ROTATION` in render.py for the panel.
 
 Calendars come from each Google calendar's *secret address in iCal format*, so no OAuth is involved.
@@ -39,6 +39,9 @@ Once:
 
 Then `bin/dev calibrate` once (and whenever the camera moves): it shows ArUco markers on the panel and stores
 how to straighten the webcam picture in `.dev/rectify.json`.
+
+`bin/dev install` puts a user timer on the Pi (linger on, so it runs from boot without a login): every 10 minutes
+it renders and refreshes the panel only if the picture changed. `bin/dev status` shows its last run.
 
 After that `bin/dev loop` pushes, renders on the Pi, refreshes the panel and prints the path of a straightened 800×480 camera picture.
 `FAMCAL_CAMERA=/dev/videoN` picks another camera, `bin/dev cameras` lists them.

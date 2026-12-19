@@ -16,9 +16,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--display", action="store_true", help="show the image on the e-paper")
     parser.add_argument("--today", type=date.fromisoformat, help="pretend it is this day (YYYY-MM-DD)")
     parser.add_argument("--image", type=Path, help="show this 800x480 picture instead of the calendar")
+    parser.add_argument("--state", type=Path, help="with --display: remember what the panel shows here")
+    parser.add_argument(
+        "--only-changed", action="store_true", help="with --state: skip the refresh if nothing changed"
+    )
     args = parser.parse_args(argv)
     if not (args.out or args.display):
         parser.error("nothing to do: give --out and/or --display")
+    if args.only_changed and not args.state:
+        parser.error("--only-changed needs --state")
 
     image = Image.open(args.image).convert("RGB") if args.image else calendar_image(args)
     if args.out:
@@ -26,9 +32,15 @@ def main(argv: list[str] | None = None) -> None:
         image.save(args.out)
         print(args.out)
     if args.display:
-        from famcal.display import show
+        from famcal.display import needs_refresh, remember, show
 
+        if args.only_changed and not needs_refresh(image, args.state):
+            print("unchanged, panel left alone")
+            return
         show(image)
+        if args.state:
+            remember(image, args.state)
+        print("panel refreshed")
 
 
 def calendar_image(args) -> Image.Image:
