@@ -32,7 +32,7 @@ MONTH_NAMES = [
 ]  # fmt: skip
 WEEKS = 3
 
-# Looks of the first iPod: Chicago, a title bar over a double rule, thin list rules, an inverted selection.
+# Looks of the first iPod: a bold sans, a title bar over a double rule, thin list rules, an inverted selection.
 TITLE_HEIGHT = 28
 WEEK_HEADER = 20
 GRID_TOP = TITLE_HEIGHT + WEEK_HEADER
@@ -40,7 +40,7 @@ DAY_HEADER = 18
 INSET = 6
 JOIN_LEFT = 1
 TODAY_FRAME = 2
-SIZE, STEP = 12, 14
+SIZE, STEP = 14, 14
 RADIUS = 3
 # Light chips get a black edge so they hold on a light background.
 LIGHT = {"yellow"}
@@ -50,7 +50,13 @@ FONTS = Path(__file__).resolve().parents[2] / "fonts"
 
 @cache
 def _font(size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(FONTS / "ChicagoFLF.ttf"), size)
+    return ImageFont.truetype(str(FONTS / "PT_Sans-Narrow-Web-Bold.ttf"), size)
+
+
+def _centred(height: int) -> int:
+    """Baseline offset that centres capitals in a band of `height` pixels."""
+    cap = -_font(SIZE).getbbox("H", anchor="ls")[1]
+    return (height + cap + 1) // 2
 
 
 def first_day(today: date) -> date:
@@ -83,7 +89,7 @@ def render_portrait(today: date, events: list) -> Image.Image:
     width, height = PORTRAIT
 
     title = f"{MONTH_NAMES[today.month - 1]} {today.year}"
-    draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(16), fill=BLACK, anchor="ms")
+    draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(20), fill=BLACK, anchor="ms")
     draw.line((0, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
     draw.line((0, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
 
@@ -209,7 +215,7 @@ def _day_header(image, draw, box, day, is_today):
     draw.line((x0, y0, x1, y0), fill=BLACK)
     weekday = WEEKDAYS[day.weekday()]
     label = f"{weekday} {day.day}" if day.day != 1 else f"{weekday} 1. {MONTHS[day.month - 1]}"
-    baseline = y0 + DAY_HEADER - 4
+    baseline = y0 + 1 + _centred(DAY_HEADER)
     if is_today:
         # The iPod's selection bar, in red.
         draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + DAY_HEADER), fill=RED)
@@ -234,7 +240,7 @@ def _dither(width: int, height: int) -> Image.Image:
 
 def _draw_line(draw, x0, x1, top, line):
     font = _font(SIZE)
-    baseline = top + SIZE - 1
+    baseline = top + _centred(STEP - 2)
     text_ink = BLACK if line.color in LIGHT else WHITE
     edge = BLACK if line.color in LIGHT else None
     bottom = top + STEP - 2
