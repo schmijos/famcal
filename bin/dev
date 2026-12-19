@@ -5,6 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 pi="${FAMCAL_PI:-pizero@192.168.1.83}"
 key="$root/.dev/pi_ed25519"
+calibration="$root/.dev/rectify.json"
 ssh_opts=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
   -o UserKnownHostsFile="$root/.dev/known_hosts" -o StrictHostKeyChecking=accept-new)
 
@@ -16,7 +17,8 @@ usage: bin/dev <command>
   setup        install the Pi's packages, Waveshare driver and venv (idempotent)
   push         copy the code (and config.toml if present) to the Pi
   show [args]  render on the Pi and put it on the e-paper (args go to famcal)
-  look         take a camera picture of the e-paper, print its path
+  calibrate    show markers on the panel and learn how to straighten the camera picture
+  look         take a camera picture of the e-paper, print the straightened one's path
   loop [args]  push, show, look
   ssh <cmd>    run a command on the Pi
   cameras      list the camera devices (look takes the first USB one)
@@ -51,7 +53,7 @@ camera() {
     awk '/^[^ \t]/ { name = $0; next } name ~ /\(usb-/ && $1 ~ /video/ { print $1; exit }'
 }
 
-look() {
+capture() {
   local device out
   device="$(camera)"
   if [ -z "$device" ]; then
@@ -60,12 +62,40 @@ look() {
     exit 1
   fi
   mkdir -p "$root/tmp/look"
-  out="$root/tmp/look/$(date +%Y%m%d-%H%M%S).jpg"
+  out="$root/tmp/look/$(date +%Y%m%d-%H%M%S)-raw.jpg"
   # The first frames are dark while auto exposure settles.
   ffmpeg -hide_banner -loglevel error -f v4l2 ${FAMCAL_CAMERA_SIZE:+-video_size "$FAMCAL_CAMERA_SIZE"} -i "$device" \
     -vf 'select=gte(n\,30)' -frames:v 1 -update 1 -y "$out"
-  ln -sf "$(basename "$out")" "$root/tmp/look/latest.jpg"
   echo "$out"
+}
+
+rectify() { (cd "$root" && uv run --quiet python tools/rectify.py "$@"); }
+
+look() {
+  local raw straight
+  raw="$(capture)"
+  if [ ! -f "$calibration" ]; then
+    echo "not calibrated yet (bin/dev calibrate), raw picture:" >&2
+    echo "$raw"
+    return
+  fi
+  straight="${raw%-raw.jpg}.jpg"
+  rectify warp "$raw" "$calibration" "$straight"
+  ln -sf "$(basename "$straight")" "$root/tmp/look/latest.jpg"
+  echo "$straight"
+}
+
+calibrate() {
+  mkdir -p "$root/tmp"
+  rectify pattern "$root/tmp/markers.png"
+  push
+  rsync -a -e "ssh ${ssh_opts[*]}" "$root/tmp/markers.png" "$pi:famcal/markers.png"
+  show --image ../markers.png
+  local raw
+  raw="$(capture)"
+  echo "$raw"
+  rectify calibrate "$raw" "$calibration"
+  look
 }
 
 command="${1:-}"
@@ -80,6 +110,7 @@ case "$command" in
     ;;
   push) need_key && push ;;
   show) need_key && show "$@" ;;
+  calibrate) need_key && calibrate ;;
   look) look ;;
   loop) need_key && push && show "$@" && look ;;
   ssh) need_key && on_pi "$@" ;;
