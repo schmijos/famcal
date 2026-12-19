@@ -154,3 +154,55 @@ def test_agenda_lists_all_day_events_first_then_by_start_time():
         "Morgen",
         "Abend",
     ]
+
+
+def test_three_day_holiday_is_multi_day_from_first_to_last_night():
+    ics = calendar(
+        vevent("UID:ski", "SUMMARY:Skiferien", "DTSTART;VALUE=DATE:20261226", "DTEND;VALUE=DATE:20261229")
+    )
+
+    [event] = events_between(ics, "blue", date(2026, 12, 21), date(2027, 1, 3), ZURICH)
+
+    assert event.multi_day
+    assert (event.first_day, event.last_day) == (date(2026, 12, 26), date(2026, 12, 28))
+
+
+def test_party_past_midnight_is_multi_day():
+    ics = calendar(
+        vevent(
+            "UID:silvester",
+            "SUMMARY:Silvesterparty",
+            "DTSTART;TZID=Europe/Zurich:20261231T200000",
+            "DTEND;TZID=Europe/Zurich:20270101T020000",
+        )
+    )
+
+    [event] = events_between(ics, "orange", date(2026, 12, 28), date(2027, 1, 3), ZURICH)
+
+    assert event.multi_day
+    assert event.last_day == date(2027, 1, 1)
+
+
+def test_evening_ending_exactly_at_midnight_stays_a_single_day():
+    ics = calendar(
+        vevent(
+            "UID:abend",
+            "SUMMARY:Konzert",
+            "DTSTART;TZID=Europe/Zurich:20261216T200000",
+            "DTEND;TZID=Europe/Zurich:20261217T000000",
+        )
+    )
+
+    [event] = events_between(ics, "red", date(2026, 12, 14), date(2026, 12, 20), ZURICH)
+
+    assert not event.multi_day
+
+
+def test_single_all_day_event_is_not_multi_day():
+    ics = calendar(
+        vevent("UID:k", "SUMMARY:Kehricht", "DTSTART;VALUE=DATE:20261221", "DTEND;VALUE=DATE:20261222")
+    )
+
+    [event] = events_between(ics, "black", date(2026, 12, 21), date(2026, 12, 27), ZURICH)
+
+    assert not event.multi_day

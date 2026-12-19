@@ -16,6 +16,22 @@ class Event:
     def all_day(self) -> bool:
         return not isinstance(self.start, datetime)
 
+    @property
+    def first_day(self) -> date:
+        return self.start if self.all_day else self.start.date()
+
+    @property
+    def last_day(self) -> date:
+        if self.end <= self.start:
+            return self.first_day
+        if self.all_day:
+            return self.end - timedelta(days=1)
+        return (self.end - timedelta(microseconds=1)).date()
+
+    @property
+    def multi_day(self) -> bool:
+        return self.last_day > self.first_day
+
     def on(self, day: date) -> bool:
         if self.all_day:
             return self.start <= day < self.end

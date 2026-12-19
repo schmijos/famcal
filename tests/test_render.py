@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from famcal.agenda import Event
-from famcal.render import PALETTE, cell_box, render, section_boxes
+from famcal.render import PALETTE, cell_box, day_heading, render, section_boxes
 
 ZURICH = ZoneInfo("Europe/Zurich")
 WEDNESDAY = date(2026, 12, 16)
@@ -120,3 +120,59 @@ def test_event_the_day_after_tomorrow_appears_in_the_uebermorgen_box_only():
     assert PALETTE["green"] in colours_in(image, uebermorgen)
     assert PALETTE["green"] not in colours_in(image, heute)
     assert PALETTE["green"] not in colours_in(image, morgen)
+
+
+def timed(title, day, hour, colour):
+    return Event(
+        title,
+        datetime(day.year, day.month, day.day, hour, tzinfo=ZURICH),
+        datetime(day.year, day.month, day.day, hour + 1, tzinfo=ZURICH),
+        colour,
+    )
+
+
+def test_busy_day_shows_its_fifth_event_instead_of_a_more_line():
+    events = [timed(f"Termin {hour}", WEDNESDAY, hour, "blue") for hour in range(8, 12)]
+    events.append(timed("Letzter", WEDNESDAY, 18, "orange"))
+
+    image = render("Schmid Kalender", date(2026, 12, 7), events)
+
+    assert PALETTE["orange"] in colours_in(image, cell_box(7 + 2))
+
+
+def test_very_busy_day_still_shows_its_seventh_event_in_a_smaller_font():
+    events = [timed(f"Termin {hour}", WEDNESDAY, hour, "blue") for hour in range(8, 14)]
+    events.append(timed("Letzter", WEDNESDAY, 18, "orange"))
+
+    image = render("Schmid Kalender", date(2026, 12, 7), events)
+
+    assert PALETTE["orange"] in colours_in(image, cell_box(7 + 2))
+
+
+def test_multi_day_event_is_one_band_across_the_grid_lines():
+    holiday = Event("Skiferien", date(2026, 12, 17), date(2026, 12, 20), "blue")
+
+    image = render("Schmid Kalender", WEDNESDAY, [holiday])
+
+    thursday, friday, saturday = cell_box(3), cell_box(4), cell_box(5)
+    band_y = thursday[1] + 25
+    assert image.getpixel((friday[0], band_y)) == PALETTE["blue"]
+    assert image.getpixel((saturday[0], band_y)) == PALETTE["blue"]
+    assert PALETTE["blue"] not in colours_in(image, cell_box(6))
+
+
+def test_band_keeps_its_line_so_single_events_go_below_it_on_every_day():
+    holiday = Event("Skiferien", date(2026, 12, 17), date(2026, 12, 19), "blue")
+    swimming = timed("Schwimmen", date(2026, 12, 18), 16, "orange")
+
+    image = render("Schmid Kalender", WEDNESDAY, [holiday, swimming])
+
+    x0, y0, x1, _ = cell_box(4)
+    first_line, second_line = (x0 + 3, y0 + 20, x1 - 2, y0 + 31), (x0 + 3, y0 + 34, x1 - 2, y0 + 45)
+    assert PALETTE["blue"] in colours_in(image, first_line)
+    assert PALETTE["orange"] in colours_in(image, second_line)
+
+
+def test_sidebar_headings_name_the_weekday():
+    assert day_heading("Morgen", date(2026, 12, 20)) == "Morgen, So"
+    assert day_heading("Übermorgen", date(2026, 12, 21)) == "Übermorgen, Mo"
