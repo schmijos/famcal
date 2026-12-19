@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# The development loop against the Pi and the laptop camera. Needs to run outside Claude's sandbox
+# (LAN address, /dev/video), see README.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+pi="${FAMCAL_PI:-pizero@192.168.1.83}"
+key="$root/.dev/pi_ed25519"
+ssh_opts=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
+  -o UserKnownHostsFile="$root/.dev/known_hosts" -o StrictHostKeyChecking=accept-new)
+
+usage() {
+  cat <<EOF
+usage: bin/dev <command>
+  key          print the public key to put into the Pi's ~/.ssh/authorized_keys
+  ping         check SSH, OS and SPI on the Pi
+  setup        install the Pi's packages, Waveshare driver and venv (idempotent)
+  push         copy the code (and config.toml if present) to the Pi
+  show [args]  render on the Pi and put it on the e-paper (args go to famcal)
+  look         take a camera picture of the e-paper, print its path
+  loop [args]  push, show, look
+  ssh <cmd>    run a command on the Pi
+  cameras      list the camera devices
+EOF
+}
+
+on_pi() { ssh "${ssh_opts[@]}" "$pi" "$@"; }
+
+need_key() {
+  [ -f "$key" ] || { echo "no key yet: run bin/setup" >&2; exit 1; }
+}
+
+push() {
+  local files=(src fonts demo pi config.demo.toml)
+  [ -f "$root/config.toml" ] && files+=(config.toml)
+  on_pi 'mkdir -p famcal/app'
+  (cd "$root" && rsync -a --delete --exclude __pycache__ -e "ssh ${ssh_opts[*]}" "${files[@]}" "$pi:famcal/app/")
+}
+
+show() {
+  local args
+  args="$(printf ' %q' "$@")"
+  on_pi "cd famcal/app && time PYTHONPATH=src ../venv/bin/python -m famcal --display --out ../last.png$args"
+}
+
+camera() {
+  if [ -n "${FAMCAL_CAMERA:-}" ]; then
+    echo "$FAMCAL_CAMERA"
+    return
+  fi
+  v4l2-ctl --list-devices 2>/dev/null |
+    awk '/^[^ \t]/ { name = $0; next } name !~ /IR|Infrared/ && name ~ /Camera|C920/ && $1 ~ /video/ { print $1; exit }'
+}
+
+look() {
+  local device out
+  device="$(camera)"
+  if [ -z "$device" ]; then
+    echo "no camera found, set FAMCAL_CAMERA=/dev/videoN; devices:" >&2
+    v4l2-ctl --list-devices >&2 || true
+    exit 1
+  fi
+  mkdir -p "$root/tmp/look"
+  out="$root/tmp/look/$(date +%Y%m%d-%H%M%S).jpg"
+  # The first frames are dark while auto exposure settles.
+  ffmpeg -hide_banner -loglevel error -f v4l2 ${FAMCAL_CAMERA_SIZE:+-video_size "$FAMCAL_CAMERA_SIZE"} -i "$device" \
+    -vf 'select=gte(n\,30)' -frames:v 1 -update 1 -y "$out"
+  ln -sf "$(basename "$out")" "$root/tmp/look/latest.jpg"
+  echo "$out"
+}
+
+command="${1:-}"
+shift || true
+case "$command" in
+  key) need_key && cat "$key.pub" ;;
+  ping) need_key && on_pi 'uname -srm; . /etc/os-release && echo "$PRETTY_NAME"; ls /dev/spidev* 2>/dev/null || echo "SPI off"' ;;
+  setup) need_key && push && on_pi 'bash famcal/app/pi/setup' ;;
+  push) need_key && push ;;
+  show) need_key && show "$@" ;;
+  look) look ;;
+  loop) need_key && push && show "$@" && look ;;
+  ssh) need_key && on_pi "$@" ;;
+  cameras) v4l2-ctl --list-devices ;;
+  *) usage; [ -z "$command" ] || exit 1 ;;
+esac

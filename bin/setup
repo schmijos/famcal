@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Idempotent: local Python env plus the SSH key the dev loop uses for the Pi.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+uv sync
+mkdir -p .dev tmp
+[ -f .dev/pi_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C famcal-dev -f .dev/pi_ed25519
+[ -f config.toml ] || echo "No config.toml yet: copy config.example.toml (bin/run uses the demo calendars until then)."

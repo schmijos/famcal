@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs on the Pi (bin/dev setup). Idempotent.
+set -euo pipefail
+base="$HOME/famcal"
+
+sudo apt-get update -q
+sudo apt-get install -y -q --no-install-recommends \
+  git python3-venv python3-pil python3-spidev python3-gpiozero python3-lgpio
+
+if [ ! -e /dev/spidev0.0 ]; then
+  sudo raspi-config nonint do_spi 0
+fi
+
+lib="$base/vendor/e-Paper"
+if [ ! -d "$lib/.git" ]; then
+  git clone -q --depth 1 --filter=blob:none --sparse https://github.com/waveshare/e-Paper.git "$lib"
+  git -C "$lib" sparse-checkout set RaspberryPi_JetsonNano/python/lib
+fi
+echo "waveshare driver at $(git -C "$lib" rev-parse --short HEAD)"
+
+[ -d "$base/venv" ] || python3 -m venv --system-site-packages "$base/venv"
+"$base/venv/bin/pip" install -q icalendar recurring-ical-events
+
+if [ -e /dev/spidev0.0 ]; then
+  echo "ready"
+else
+  echo "SPI enabled but /dev/spidev0.0 is missing: reboot with bin/dev ssh sudo reboot"
+fi
