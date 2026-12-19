@@ -98,22 +98,28 @@ calibrate() {
   look
 }
 
-command="${1:-}"
-shift || true
-case "$command" in
-  key) need_key && cat "$key.pub" ;;
-  ping) need_key && on_pi 'uname -srm; . /etc/os-release && echo "$PRETTY_NAME"; ls /dev/spidev* 2>/dev/null || echo "SPI off"' ;;
-  setup)
-    need_key && push
-    # sudo on the Pi asks for a password, which needs a terminal (so not from Claude's Bash tool).
-    on_pi -t 'bash famcal/app/pi/setup'
-    ;;
-  push) need_key && push ;;
-  show) need_key && show "$@" ;;
-  calibrate) need_key && calibrate ;;
-  look) look ;;
-  loop) need_key && push && show "$@" && look ;;
-  ssh) need_key && on_pi "$@" ;;
-  cameras) v4l2-ctl --list-devices ;;
-  *) usage; [ -z "$command" ] || exit 1 ;;
-esac
+# Bash reads a script while running it; a function is parsed whole, so editing this file mid-run is safe.
+main() {
+  command="${1:-}"
+  shift || true
+  case "$command" in
+    key) need_key && cat "$key.pub" ;;
+    ping) need_key && on_pi 'uname -srm; . /etc/os-release && echo "$PRETTY_NAME"; ls /dev/spidev* 2>/dev/null || echo "SPI off"' ;;
+    setup)
+      need_key && push
+      # sudo on the Pi asks for a password, which needs a terminal (so not from Claude's Bash tool).
+      on_pi -t 'bash famcal/app/pi/setup'
+      ;;
+    push) need_key && push ;;
+    show) need_key && show "$@" ;;
+    calibrate) need_key && calibrate ;;
+    look) look ;;
+    loop) need_key && push && show "$@" && look ;;
+    ssh) need_key && on_pi "$@" ;;
+    cameras) v4l2-ctl --list-devices ;;
+    *) usage; [ -z "$command" ] || exit 1 ;;
+  esac
+}
+
+main "$@"
+exit
