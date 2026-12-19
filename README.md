@@ -1,7 +1,8 @@
 # famcal
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
-Portrait, three weeks as columns of days; past days keep only their date, weekends are dithered
+Portrait, three weeks as columns of days, in the look of the first iPod (ChicagoFLF, title bar, thin rules,
+today as a red selection bar); past days keep only their date, weekends are dithered
 light red, today has a red frame. Drawn upright and turned by `ROTATION` in render.py for the panel.
 
 Calendars come from each Google calendar's *secret address in iCal format*, so no OAuth is involved.

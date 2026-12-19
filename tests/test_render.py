@@ -2,7 +2,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from famcal.agenda import Event
-from famcal.render import INSET, JOIN_LEFT, LABEL_WIDTH, PALETTE, STEP, cell_box, render, render_portrait
+from famcal.render import INSET, JOIN_LEFT, PALETTE, STEP, cell_box, events_top, render, render_portrait
 
 ZURICH = ZoneInfo("Europe/Zurich")
 WEDNESDAY = date(2026, 12, 16)
@@ -23,15 +23,15 @@ def timed(title, day, hour, colour):
 
 
 def content(index):
-    """Where a day's events go: right of its name and date, inside the today frame."""
-    x0, y0, x1, y1 = cell_box(index)
-    return (x0 + LABEL_WIDTH, y0 + INSET, x1 - INSET - 1, y1 - INSET - 1)
+    """Where a day's events go: below its heading, inside the today frame."""
+    x0, _, x1, y1 = cell_box(index)
+    return (x0 + INSET, events_top(cell_box(index)), x1 - INSET, y1 - 3)
 
 
 def line(index, slot):
-    x0, y0, x1, _ = cell_box(index)
-    top = y0 + INSET + slot * STEP
-    return (x0 + LABEL_WIDTH + 1, top + 2, x1 - INSET - 1, top + STEP - 4)
+    x0, _, x1, _ = cell_box(index)
+    top = events_top(cell_box(index)) + slot * STEP
+    return (x0 + INSET + 3, top + 3, x1 - INSET - 3, top + STEP - 5)
 
 
 def test_portrait_picture_is_turned_to_fit_the_landscape_panel():
@@ -106,7 +106,8 @@ def test_yellow_chip_gets_black_text_and_a_black_edge():
     image = render_portrait(WEDNESDAY, [birthday])
 
     x0, y0, x1, _ = line(5, 0)
-    edge = (x0 - 1, y0 - 2, x1 + 1, y0 - 1)
+    chip_top = y0 - 3
+    edge = (x0, chip_top, x1, chip_top + 1)
     assert colours_in(image, line(5, 0)) <= {PALETTE["yellow"], PALETTE["black"]}
     assert PALETTE["black"] in colours_in(image, edge)
 

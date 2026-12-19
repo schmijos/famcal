@@ -26,14 +26,22 @@ BLACK, WHITE, RED = PALETTE["black"], PALETTE["white"], PALETTE["red"]
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+MONTH_NAMES = [
+    "Januar", "Februar", "März", "April", "Mai", "Juni",
+    "Juli", "August", "September", "Oktober", "November", "Dezember",
+]  # fmt: skip
 WEEKS = 3
 
-GRID_TOP = 26
-LABEL_WIDTH = 40
-JOIN_LEFT = 31
-INSET = 4
-TODAY_FRAME = 4
-SIZE, STEP = 12, 16
+# Looks of the first iPod: Chicago, a title bar over a double rule, thin list rules, an inverted selection.
+TITLE_HEIGHT = 28
+WEEK_HEADER = 20
+GRID_TOP = TITLE_HEIGHT + WEEK_HEADER
+DAY_HEADER = 18
+INSET = 6
+JOIN_LEFT = 1
+TODAY_FRAME = 2
+SIZE, STEP = 12, 14
+RADIUS = 3
 # Light chips get a black edge so they hold on a light background.
 LIGHT = {"yellow"}
 
@@ -41,8 +49,8 @@ FONTS = Path(__file__).resolve().parents[2] / "fonts"
 
 
 @cache
-def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(FONTS / ("NotoSans-Bold.ttf" if bold else "NotoSans-Regular.ttf")), size)
+def _font(size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(str(FONTS / "ChicagoFLF.ttf"), size)
 
 
 def first_day(today: date) -> date:
@@ -72,20 +80,29 @@ def render_portrait(today: date, events: list) -> Image.Image:
     image = Image.new("RGB", PORTRAIT, WHITE)
     draw = ImageDraw.Draw(image)
     draw.fontmode = "1"
+    width, height = PORTRAIT
+
+    title = f"{MONTH_NAMES[today.month - 1]} {today.year}"
+    draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(16), fill=BLACK, anchor="ms")
+    draw.line((0, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
+    draw.line((0, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
 
     start = first_day(today)
     for week in range(WEEKS):
         monday = start + timedelta(days=7 * week)
         x0, _, x1, _ = cell_box(week * 7)
         draw.text(
-            ((x0 + x1) // 2, GRID_TOP - 7),
-            _week_title(monday),
-            font=_font(14, bold=True),
-            fill=BLACK,
-            anchor="ms",
+            ((x0 + x1) // 2, GRID_TOP - 6), _week_title(monday), font=_font(SIZE), fill=BLACK, anchor="ms"
         )
         _week(image, draw, week, monday, today, events)
 
+    draw.line((0, GRID_TOP, width, GRID_TOP), fill=BLACK)
+    for week in range(1, WEEKS):
+        x = cell_box(week * 7)[0]
+        draw.line((x, TITLE_HEIGHT, x, height), fill=BLACK)
+    index = (today - start).days
+    x0, y0, x1, y1 = cell_box(index)
+    draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y1 - 1), outline=RED, width=TODAY_FRAME)
     return image
 
 
@@ -113,37 +130,39 @@ def _line(event, day: date) -> Line:
     return Line(event.color, event.title, TIMED, f"{event.start:%H:%M}")
 
 
+def events_top(box) -> int:
+    return box[1] + DAY_HEADER + 3
+
+
 def _week(image, draw, week, monday, today, events):
     days = [monday + timedelta(days=weekday) for weekday in range(7)]
     boxes = [cell_box(week * 7 + weekday) for weekday in range(7)]
     for box, day in zip(boxes, days):
-        _cell_frame(image, draw, box, day)
+        _day_header(image, draw, box, day, day == today)
 
     upcoming = [weekday for weekday, day in enumerate(days) if day >= today]
     spanning = [
         e for e in events if e.multi_day and e.first_day <= days[-1] and e.last_day >= max(days[0], today)
     ]
     bands = _lanes(spanning, days, upcoming[0] if upcoming else 7)
-    room = (boxes[0][3] - boxes[0][1] - 2 * INSET) // STEP
+    room = (boxes[0][3] - events_top(boxes[0]) - 2) // STEP
 
     for event, lane, first, last in bands:
         if lane >= room:
             continue
-        # Chips of one event reach left into a strip where a bar joins them from day to day.
-        joined = last > first
+        # A thin bar down the column's edge joins the event's chips from day to day.
         for weekday in range(first, last):
-            x0, y0, _, _ = boxes[weekday]
-            below = boxes[weekday + 1][1] + INSET + lane * STEP
-            left = x0 + JOIN_LEFT
-            draw.rectangle(
-                (left, y0 + INSET + lane * STEP, left + 4, below + STEP - 2), fill=PALETTE[event.color]
-            )
+            x0 = boxes[weekday][0]
+            top = events_top(boxes[weekday]) + lane * STEP
+            bottom = events_top(boxes[weekday + 1]) + lane * STEP + STEP - 2
+            draw.rectangle((x0 + JOIN_LEFT, top, x0 + JOIN_LEFT + 2, bottom), fill=PALETTE[event.color])
         for weekday in range(first, last + 1):
-            x0, y0, x1, _ = boxes[weekday]
+            x0, _, x1, _ = boxes[weekday]
             starts_here = days[weekday] == event.first_day
             label = event.title if event.all_day or not starts_here else f"{event.start:%H:%M} {event.title}"
-            left = x0 + (JOIN_LEFT if joined else LABEL_WIDTH)
-            _draw_line(draw, left, x1 - INSET, y0 + INSET + lane * STEP, Line(event.color, label, ALL_DAY))
+            left = x0 + JOIN_LEFT if last > first else x0 + INSET
+            top = events_top(boxes[weekday]) + lane * STEP
+            _draw_line(draw, left, x1 - INSET, top, Line(event.color, label, ALL_DAY))
 
     for weekday, day in enumerate(days):
         if day < today:
@@ -156,14 +175,9 @@ def _week(image, draw, week, monday, today, events):
             shown = max(0, len(free) - 1)
             more = len(lines) - shown + hidden_bands
             lines = lines[:shown] + [Line("black", f"+{more} weitere", MORE)]
-        x0, y0, x1, _ = boxes[weekday]
+        x0, _, x1, _ = boxes[weekday]
         for slot, line in zip(free, lines):
-            _draw_line(draw, x0 + LABEL_WIDTH, x1 - INSET, y0 + INSET + slot * STEP, line)
-
-    for box, day in zip(boxes, days):
-        if day == today:
-            x0, y0, x1, y1 = box
-            draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y1 - 1), outline=RED, width=TODAY_FRAME)
+            _draw_line(draw, x0 + INSET, x1 - INSET, events_top(boxes[weekday]) + slot * STEP, line)
 
 
 def _lanes(events, days, first_upcoming):
@@ -187,18 +201,25 @@ def _lanes(events, days, first_upcoming):
     return placed
 
 
-def _cell_frame(image, draw, box, day):
+def _day_header(image, draw, box, day, is_today):
     x0, y0, x1, y1 = box
     if day.weekday() >= 5:
-        # Every fourth pixel red: a light pink the panel can show, instead of loud yellow.
+        # Every fourth pixel red: a light pink the panel can show.
         image.paste(_dither(x1 - x0, y1 - y0), (x0, y0))
-    draw.rectangle(box, outline=BLACK)
-    left = x0 + INSET + 1
-    draw.text(
-        (left, y0 + INSET + 14), WEEKDAYS[day.weekday()], font=_font(15, bold=True), fill=BLACK, anchor="ls"
-    )
-    label = str(day.day) if day.day != 1 else f"1.{MONTHS[day.month - 1]}"
-    draw.text((left, y0 + INSET + 32), label, font=_font(15 if day.day != 1 else 10), fill=BLACK, anchor="ls")
+    draw.line((x0, y0, x1, y0), fill=BLACK)
+    weekday = WEEKDAYS[day.weekday()]
+    label = f"{weekday} {day.day}" if day.day != 1 else f"{weekday} 1. {MONTHS[day.month - 1]}"
+    baseline = y0 + DAY_HEADER - 4
+    if is_today:
+        # The iPod's selection bar, in red.
+        draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + DAY_HEADER), fill=RED)
+        draw.text((x0 + INSET, baseline), label, font=_font(SIZE), fill=WHITE, anchor="ls")
+        draw.text((x1 - INSET, baseline), ">", font=_font(SIZE), fill=WHITE, anchor="rs")
+    else:
+        if day.weekday() >= 5:
+            draw.rectangle((x0 + INSET - 2, y0 + 2, x0 + INSET + _font(SIZE).getlength(label) + 1, y0 + DAY_HEADER - 1),
+                           fill=WHITE)  # fmt: skip
+        draw.text((x0 + INSET, baseline), label, font=_font(SIZE), fill=BLACK, anchor="ls")
 
 
 @cache
@@ -212,31 +233,28 @@ def _dither(width: int, height: int) -> Image.Image:
 
 
 def _draw_line(draw, x0, x1, top, line):
-    regular, bold = _font(SIZE), _font(SIZE, bold=True)
-    baseline = top + SIZE + (STEP - SIZE) // 2 - 1
+    font = _font(SIZE)
+    baseline = top + SIZE - 2
     text_ink = BLACK if line.color in LIGHT else WHITE
     edge = BLACK if line.color in LIGHT else None
+    bottom = top + STEP - 2
     if line.kind == ALL_DAY:
-        draw.rectangle((x0, top, x1, top + STEP - 2), fill=PALETTE[line.color], outline=edge)
+        draw.rounded_rectangle((x0, top, x1, bottom), RADIUS, fill=PALETTE[line.color], outline=edge)
         draw.text(
-            (x0 + 3, baseline), _fit(line.text, bold, x1 - x0 - 5), font=bold, fill=text_ink, anchor="ls"
+            (x0 + 4, baseline), _fit(line.text, font, x1 - x0 - 7), font=font, fill=text_ink, anchor="ls"
         )
     elif line.kind == TIMED:
         # Coloured text is too thin to show its ink on the panel, so the time carries the colour as a chip.
-        chip_right = x0 + bold.getlength(line.time) + 4
-        draw.rectangle((x0, top, chip_right, top + STEP - 2), fill=PALETTE[line.color], outline=edge)
-        draw.text((x0 + 2, baseline), line.time, font=bold, fill=text_ink, anchor="ls")
-        title_left = chip_right + 3
-        title = _fit(line.text, regular, x1 - title_left)
+        chip_right = x0 + font.getlength(line.time) + 6
+        draw.rounded_rectangle((x0, top, chip_right, bottom), RADIUS, fill=PALETTE[line.color], outline=edge)
+        draw.text((x0 + 3, baseline), line.time, font=font, fill=text_ink, anchor="ls")
+        title_left = chip_right + 4
+        title = _fit(line.text, font, x1 - title_left)
         # White behind the title keeps it readable on the dithered weekend.
-        draw.rectangle(
-            (chip_right + 1, top, title_left + regular.getlength(title) + 2, top + STEP - 2), fill=WHITE
-        )
-        draw.text((title_left, baseline), title, font=regular, fill=BLACK, anchor="ls")
+        draw.rectangle((chip_right + 1, top, title_left + font.getlength(title) + 2, bottom), fill=WHITE)
+        draw.text((title_left, baseline), title, font=font, fill=BLACK, anchor="ls")
     else:
-        draw.text(
-            (x0 + 1, baseline), _fit(line.text, regular, x1 - x0 - 2), font=regular, fill=BLACK, anchor="ls"
-        )
+        draw.text((x0 + 1, baseline), _fit(line.text, font, x1 - x0 - 2), font=font, fill=BLACK, anchor="ls")
 
 
 def _fit(text: str, font, width: float) -> str:
