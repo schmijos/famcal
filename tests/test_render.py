@@ -68,3 +68,37 @@ def test_todays_event_also_appears_in_the_heute_box():
     morgen = (0, 202, 156, 328)
     assert PALETTE["orange"] in colours_in(image, heute)
     assert PALETTE["orange"] not in colours_in(image, morgen)
+
+
+def test_yellow_chip_carries_black_text_because_white_on_yellow_is_unreadable():
+    event = Event("Geburtstag Lea", WEDNESDAY, date(2026, 12, 17), "yellow")
+
+    image = render("Schmid Kalender", WEDNESDAY, [event], [])
+
+    x0, y0, x1, _ = cell_box(2)
+    first_line = (x0 + 3, y0 + 20, x1 - 2, y0 + 32)
+    assert colours_in(image, first_line) == {PALETTE["yellow"], PALETTE["black"]}
+
+
+def test_blue_chip_carries_white_text():
+    event = Event("Skiferien", WEDNESDAY, date(2026, 12, 17), "blue")
+
+    image = render("Schmid Kalender", WEDNESDAY, [event], [])
+
+    x0, y0, x1, _ = cell_box(2)
+    first_line = (x0 + 3, y0 + 20, x1 - 2, y0 + 32)
+    assert colours_in(image, first_line) == {PALETTE["blue"], PALETTE["white"]}
+
+
+def test_event_past_midnight_keeps_its_colour_on_the_next_day():
+    event = Event(
+        "Silvesterparty",
+        datetime(2026, 12, 16, 20, tzinfo=ZURICH),
+        datetime(2026, 12, 17, 2, tzinfo=ZURICH),
+        "red",
+    )
+
+    image = render("Schmid Kalender", WEDNESDAY, [event], [])
+
+    assert PALETTE["red"] in colours_in(image, cell_box(3))
+    assert PALETTE["red"] not in colours_in(image, cell_box(4))
