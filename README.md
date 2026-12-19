@@ -36,7 +36,10 @@ Once:
 2. `bin/dev ping`, then `bin/dev setup` in a real terminal, since sudo on the Pi asks for the password
    (apt packages, SPI, Waveshare driver, venv). It reboots the Pi once to turn SPI on.
 
-Then `bin/dev loop` pushes, renders on the Pi, refreshes the panel and prints the path of a fresh camera picture.
+Then `bin/dev calibrate` once (and whenever the camera moves): it shows ArUco markers on the panel and stores
+how to straighten the webcam picture in `.dev/rectify.json`.
+
+After that `bin/dev loop` pushes, renders on the Pi, refreshes the panel and prints the path of a straightened 800×480 camera picture.
 `FAMCAL_CAMERA=/dev/videoN` picks another camera, `bin/dev cameras` lists them.
 
 `bin/dev` reaches a LAN address and `/dev/video*`, which Claude's sandbox blocks, so it runs excluded:
