@@ -33,7 +33,8 @@ Once:
 
 1. `bin/dev key` and append the line to `~/.ssh/authorized_keys` of `pizero@192.168.1.83`
    (other address: `FAMCAL_PI=user@host`).
-2. `bin/dev ping`, then `bin/dev setup` (apt packages, SPI, Waveshare driver, venv).
+2. `bin/dev ping`, then `bin/dev setup` in a real terminal, since sudo on the Pi asks for the password
+   (apt packages, SPI, Waveshare driver, venv). Reboot once with `bin/dev ssh sudo reboot` if it says so.
 
 Then `bin/dev loop` pushes, renders on the Pi, refreshes the panel and prints the path of a fresh camera picture.
 `FAMCAL_CAMERA=/dev/videoN` picks another camera, `bin/dev cameras` lists them.
