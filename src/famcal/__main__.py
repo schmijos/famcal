@@ -41,7 +41,7 @@ def calendar_image(args) -> Image.Image:
         for calendar in config.calendars
         for event in events_between(calendar.read(), calendar.color, first, last, config.tz)
     ]
-    return render(config.title, today, events, config.todos)
+    return render(config.title, today, events)
 
 
 if __name__ == "__main__":

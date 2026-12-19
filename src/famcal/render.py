@@ -77,7 +77,7 @@ def section_boxes() -> list[tuple[int, int, int, int]]:
     ]
 
 
-def render(title: str, today: date, events: list, todos: list[str]) -> Image.Image:
+def render(title: str, today: date, events: list) -> Image.Image:
     image = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
     draw = ImageDraw.Draw(image)
     draw.fontmode = "1"
@@ -90,10 +90,11 @@ def render(title: str, today: date, events: list, todos: list[str]) -> Image.Ima
         anchor="mm",
     )
     tomorrow = today + timedelta(days=1)
+    after_tomorrow = today + timedelta(days=2)
     lists = [
         ("Heute", [_line(e, today) for e in agenda(events, today)]),
         ("Morgen", [_line(e, tomorrow) for e in agenda(events, tomorrow)]),
-        ("Todos", [Line("black", todo, TODO) for todo in todos]),
+        ("Übermorgen", [_line(e, after_tomorrow) for e in agenda(events, after_tomorrow)]),
     ]
     for (heading, lines), box in zip(lists, section_boxes()):
         _section(draw, box, heading, lines)
@@ -110,7 +111,7 @@ def render(title: str, today: date, events: list, todos: list[str]) -> Image.Ima
     return image
 
 
-ALL_DAY, TIMED, TODO, MORE = "all_day", "timed", "todo", "more"
+ALL_DAY, TIMED, MORE = "all_day", "timed", "more"
 # Inks too light for white text on them (the panel's orange is dark enough, see the camera picture).
 LIGHT = {"yellow"}
 
@@ -187,15 +188,6 @@ def _lines(draw, box, lines, size):
             draw.text(
                 (title_left, baseline),
                 _fit(line.text, regular, x1 - title_left),
-                font=regular,
-                fill=BLACK,
-                anchor="ls",
-            )
-        elif line.kind == TODO:
-            draw.rectangle((x0 + 1, top + step // 2 - 2, x0 + 4, top + step // 2 + 1), fill=BLACK)
-            draw.text(
-                (x0 + 8, baseline),
-                _fit(line.text, regular, x1 - x0 - 9),
                 font=regular,
                 fill=BLACK,
                 anchor="ls",

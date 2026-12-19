@@ -12,7 +12,6 @@ def test_relative_calendar_path_is_resolved_against_the_config_file(tmp_path):
 
     assert config.calendars[0].source == str(tmp_path / "cal/familie.ics")
     assert config.title == "Kalender"
-    assert config.todos == []
 
 
 def test_google_url_is_kept_as_is(tmp_path):

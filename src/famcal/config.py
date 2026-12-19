@@ -27,7 +27,6 @@ class Config:
     title: str
     tz: ZoneInfo
     calendars: list[Calendar]
-    todos: list[str]
 
 
 def default_path() -> Path:
@@ -44,7 +43,6 @@ def load(path: Path) -> Config:
         title=data.get("title", "Kalender"),
         tz=ZoneInfo(data.get("timezone", "Europe/Zurich")),
         calendars=calendars,
-        todos=list(data.get("todos", [])),
     )
 
 
