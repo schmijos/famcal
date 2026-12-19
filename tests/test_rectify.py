@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 import pytest
-from rectify import HEIGHT, WIDTH, calibrate, pattern, warp
+from rectify import HEIGHT, WIDTH, calibrate, pattern, sheet, warp
 
 CAMERA = (1280, 720)
 
@@ -42,3 +42,13 @@ def test_photo_from_another_resolution_asks_for_recalibration():
 
     with pytest.raises(ValueError, match="recalibrate"):
         warp(np.zeros((1080, 1920, 3), np.uint8), calibration)
+
+
+def test_contact_sheet_lays_frames_out_six_per_row():
+    calibration = calibrate(photograph(pattern(), SKEWED, mirrored=False))
+    frames = [photograph(pattern(), SKEWED, mirrored=False)] * 7
+
+    grid = sheet(frames, calibration)
+
+    tile_w, tile_h = WIDTH // 3, HEIGHT // 3
+    assert grid.shape == (2 * (tile_h + 4), 6 * (tile_w + 4), 3)

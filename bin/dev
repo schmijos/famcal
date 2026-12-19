@@ -21,6 +21,7 @@ usage: bin/dev <command>
   look         take a camera picture of the e-paper, print the straightened one's path
   loop [args]  push, show, look
   ssh <cmd>    run a command on the Pi
+  film <cmd>   film the panel at 1 fps while <cmd> runs on the Pi, print a contact sheet's path
   cameras      list the camera devices (look takes the first USB one)
 EOF
 }
@@ -85,6 +86,25 @@ look() {
   echo "$straight"
 }
 
+film() {
+  local device dir recorder
+  device="$(camera)"
+  [ -n "$device" ] || { echo "no camera found" >&2; exit 1; }
+  [ -f "$calibration" ] || { echo "not calibrated yet (bin/dev calibrate)" >&2; exit 1; }
+  dir="$root/tmp/film/$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$dir"
+  ffmpeg -hide_banner -loglevel error -f v4l2 ${FAMCAL_CAMERA_SIZE:+-video_size "$FAMCAL_CAMERA_SIZE"} -i "$device" \
+    -t 180 -vf fps=1 "$dir/%03d.jpg" </dev/null &
+  recorder=$!
+  sleep 3
+  on_pi "$@" || true
+  sleep 3
+  kill -INT "$recorder" 2>/dev/null || true
+  wait "$recorder" 2>/dev/null || true
+  rectify sheet "$calibration" "$dir/sheet.jpg" "$dir"/[0-9]*.jpg
+  echo "$dir/sheet.jpg"
+}
+
 calibrate() {
   mkdir -p "$root/tmp"
   rectify pattern "$root/tmp/markers.png"
@@ -116,6 +136,7 @@ main() {
     look) look ;;
     loop) need_key && push && show "$@" && look ;;
     ssh) need_key && on_pi "$@" ;;
+    film) need_key && film "$@" ;;
     cameras) v4l2-ctl --list-devices ;;
     *) usage; [ -z "$command" ] || exit 1 ;;
   esac

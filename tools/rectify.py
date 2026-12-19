@@ -73,6 +73,20 @@ def warp(photo: np.ndarray, calibration: dict) -> np.ndarray:
     return cv2.warpPerspective(photo, np.array(calibration["homography"]), (WIDTH, HEIGHT))
 
 
+def sheet(frames: list[np.ndarray], calibration: dict, columns: int = 6, scale: float = 1 / 3) -> np.ndarray:
+    """Straightened frames in a grid, numbered from 0, to see a refresh unfold."""
+    assert frames, "no frames"
+    tile_w, tile_h = int(WIDTH * scale), int(HEIGHT * scale)
+    rows = -(-len(frames) // columns)
+    grid = np.full((rows * (tile_h + 4), columns * (tile_w + 4), 3), 40, np.uint8)
+    for n, frame in enumerate(frames):
+        tile = cv2.resize(warp(frame, calibration), (tile_w, tile_h), interpolation=cv2.INTER_AREA)
+        cv2.putText(tile, str(n), (4, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+        top, left = (n // columns) * (tile_h + 4), (n % columns) * (tile_w + 4)
+        grid[top : top + tile_h, left : left + tile_w] = tile
+    return grid
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="rectify")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -84,6 +98,10 @@ def main() -> None:
     warp_parser.add_argument("photo", type=Path)
     warp_parser.add_argument("calibration", type=Path)
     warp_parser.add_argument("out", type=Path)
+    sheet_parser = commands.add_parser("sheet")
+    sheet_parser.add_argument("calibration", type=Path)
+    sheet_parser.add_argument("out", type=Path)
+    sheet_parser.add_argument("frames", type=Path, nargs="+")
     args = parser.parse_args()
 
     try:
@@ -96,6 +114,9 @@ def main() -> None:
                 f"markers {calibration['markers']}, mirrored {calibration['mirrored']}, "
                 f"error {calibration['error_px']} px"
             )
+        elif args.command == "sheet":
+            calibration = json.loads(args.calibration.read_text())
+            cv2.imwrite(str(args.out), sheet([_read(frame) for frame in args.frames], calibration))
         else:
             cv2.imwrite(str(args.out), warp(_read(args.photo), json.loads(args.calibration.read_text())))
     except ValueError as error:
