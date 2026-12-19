@@ -39,8 +39,8 @@ push() {
 }
 
 show() {
-  local args
-  args="$(printf ' %q' "$@")"
+  local args=""
+  [ $# -eq 0 ] || args="$(printf ' %q' "$@")"
   on_pi "cd famcal/app && time PYTHONPATH=src ../venv/bin/python -m famcal --display --out ../last.png$args"
 }
 
