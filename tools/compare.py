@@ -5,7 +5,7 @@ import sys
 import cv2
 
 sys.path.insert(0, "src")
-from famcal.render import cell_box  # noqa: E402
+from famcal.render import cell_box
 
 
 def mean(image, box):
