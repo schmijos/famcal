@@ -1,0 +1,70 @@
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from famcal.agenda import Event
+from famcal.render import PALETTE, cell_box, render
+
+ZURICH = ZoneInfo("Europe/Zurich")
+WEDNESDAY = date(2026, 12, 16)
+
+
+def colours_in(image, box):
+    return {colour for _, colour in image.crop(box).getcolors(maxcolors=1 << 16)}
+
+
+def test_image_fits_the_panel():
+    image = render("Schmid Kalender", WEDNESDAY, [], [])
+
+    assert image.size == (800, 480)
+
+
+def test_only_the_panel_inks_are_used_so_nothing_gets_dithered():
+    events = [
+        Event(
+            "Zahnarzt mit sehr langem Titel",
+            datetime(2026, 12, 16, 9, tzinfo=ZURICH),
+            datetime(2026, 12, 16, 10, tzinfo=ZURICH),
+            colour,
+        )
+        for colour in PALETTE
+        if colour != "white"
+    ]
+
+    image = render("Schmid Kalender", WEDNESDAY, events, ["Velo flicken"])
+
+    assert colours_in(image, (0, 0, 800, 480)) <= set(PALETTE.values())
+
+
+def test_grid_starts_on_monday_of_the_current_week_and_marks_today_in_red():
+    image = render("Schmid Kalender", WEDNESDAY, [], [])
+
+    assert PALETTE["red"] in colours_in(image, cell_box(2))
+    assert PALETTE["red"] not in colours_in(image, cell_box(1))
+    assert PALETTE["red"] not in colours_in(image, cell_box(9))
+
+
+def test_event_colour_shows_up_in_its_days_cell_only():
+    friday_next_week = date(2026, 12, 25)
+    event = Event("Weihnachten", friday_next_week, date(2026, 12, 26), "green")
+
+    image = render("Schmid Kalender", WEDNESDAY, [event], [])
+
+    assert PALETTE["green"] in colours_in(image, cell_box(7 + 4))
+    assert PALETTE["green"] not in colours_in(image, cell_box(7 + 3))
+    assert PALETTE["green"] not in colours_in(image, cell_box(7 + 5))
+
+
+def test_todays_event_also_appears_in_the_heute_box():
+    event = Event(
+        "Chor",
+        datetime(2026, 12, 16, 19, 30, tzinfo=ZURICH),
+        datetime(2026, 12, 16, 21, tzinfo=ZURICH),
+        "orange",
+    )
+
+    image = render("Schmid Kalender", WEDNESDAY, [event], [])
+
+    heute = (0, 54, 156, 180)
+    morgen = (0, 202, 156, 328)
+    assert PALETTE["orange"] in colours_in(image, heute)
+    assert PALETTE["orange"] not in colours_in(image, morgen)

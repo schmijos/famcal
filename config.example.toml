@@ -1,0 +1,12 @@
+# Copy to config.toml (git-ignored); bin/dev push sends it to the Pi.
+title = "Schmid Kalender"
+timezone = "Europe/Zurich"
+todos = ["Velo flicken", "Geschenk für Lea"]
+
+# url: the calendar's "Secret address in iCal format" (Google Calendar → Settings → the calendar →
+# Integrate calendar), or a path relative to this file.
+# color: black, green, blue, red, yellow, orange (white is the paper).
+[[calendars]]
+name = "Familie"
+url = "https://calendar.google.com/calendar/ical/.../private-.../basic.ics"
+color = "blue"

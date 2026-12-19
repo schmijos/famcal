@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Renders the calendar to tmp/famcal.png on this machine; the Pi side is bin/dev.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PYTHONPATH=src uv run python -m famcal --out tmp/famcal.png "$@"

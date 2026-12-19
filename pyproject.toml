@@ -1,0 +1,21 @@
+[project]
+name = "famcal"
+version = "0.1.0"
+description = "Family Google calendar on a 7-colour 7.3 inch e-paper"
+requires-python = ">=3.11"
+dependencies = [
+    "icalendar>=6",
+    "pillow>=10",
+    "recurring-ical-events>=3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110

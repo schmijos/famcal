@@ -1,0 +1,34 @@
+# Demo calendars with every ink, used when there is no config.toml.
+title = "Schmid Kalender"
+timezone = "Europe/Zurich"
+todos = ["Velo flicken", "Geschenk für Lea", "Steuererklärung", "Winterpneus"]
+
+[[calendars]]
+name = "Familie"
+url = "demo/familie.ics"
+color = "blue"
+
+[[calendars]]
+name = "Papa"
+url = "demo/papa.ics"
+color = "green"
+
+[[calendars]]
+name = "Mama"
+url = "demo/mama.ics"
+color = "red"
+
+[[calendars]]
+name = "Kinder"
+url = "demo/kinder.ics"
+color = "orange"
+
+[[calendars]]
+name = "Geburtstage"
+url = "demo/geburtstage.ics"
+color = "yellow"
+
+[[calendars]]
+name = "Abfall"
+url = "demo/abfall.ics"
+color = "black"
