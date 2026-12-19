@@ -24,7 +24,6 @@ class Calendar:
 
 @dataclass(frozen=True)
 class Config:
-    title: str
     tz: ZoneInfo
     calendars: list[Calendar]
 
@@ -40,7 +39,6 @@ def load(path: Path) -> Config:
     if not calendars:
         raise ValueError(f"{path}: no [[calendars]] configured")
     return Config(
-        title=data.get("title", "Kalender"),
         tz=ZoneInfo(data.get("timezone", "Europe/Zurich")),
         calendars=calendars,
     )

@@ -1,7 +1,7 @@
 # famcal
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
-Left: today, tomorrow and the day after; right: five weeks from this week's Monday.
+Three weeks from this week's Monday; past days keep only their date, weekends are yellow, today has a red frame.
 
 Calendars come from each Google calendar's *secret address in iCal format*, so no OAuth is involved.
 

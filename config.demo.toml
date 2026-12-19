@@ -1,5 +1,4 @@
 # Demo calendars with every ink, used when there is no config.toml.
-title = "Schmid Kalender"
 timezone = "Europe/Zurich"
 
 [[calendars]]

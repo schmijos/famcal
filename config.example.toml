@@ -1,5 +1,4 @@
 # Copy to config.toml (git-ignored); bin/dev push sends it to the Pi.
-title = "Schmid Kalender"
 timezone = "Europe/Zurich"
 
 # url: the calendar's "Secret address in iCal format" (Google Calendar → Settings → the calendar →
