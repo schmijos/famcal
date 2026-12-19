@@ -234,7 +234,7 @@ def _dither(width: int, height: int) -> Image.Image:
 
 def _draw_line(draw, x0, x1, top, line):
     font = _font(SIZE)
-    baseline = top + SIZE - 2
+    baseline = top + SIZE - 1
     text_ink = BLACK if line.color in LIGHT else WHITE
     edge = BLACK if line.color in LIGHT else None
     bottom = top + STEP - 2
