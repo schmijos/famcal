@@ -73,7 +73,11 @@ shift || true
 case "$command" in
   key) need_key && cat "$key.pub" ;;
   ping) need_key && on_pi 'uname -srm; . /etc/os-release && echo "$PRETTY_NAME"; ls /dev/spidev* 2>/dev/null || echo "SPI off"' ;;
-  setup) need_key && push && on_pi 'bash famcal/app/pi/setup' ;;
+  setup)
+    need_key && push
+    # sudo on the Pi asks for a password, which needs a terminal (so not from Claude's Bash tool).
+    on_pi -t 'bash famcal/app/pi/setup'
+    ;;
   push) need_key && push ;;
   show) need_key && show "$@" ;;
   look) look ;;
