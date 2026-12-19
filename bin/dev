@@ -19,7 +19,7 @@ usage: bin/dev <command>
   look         take a camera picture of the e-paper, print its path
   loop [args]  push, show, look
   ssh <cmd>    run a command on the Pi
-  cameras      list the camera devices
+  cameras      list the camera devices (look takes the first USB one)
 EOF
 }
 
@@ -48,7 +48,7 @@ camera() {
     return
   fi
   v4l2-ctl --list-devices 2>/dev/null |
-    awk '/^[^ \t]/ { name = $0; next } name !~ /IR|Infrared/ && name ~ /Camera|C920/ && $1 ~ /video/ { print $1; exit }'
+    awk '/^[^ \t]/ { name = $0; next } name ~ /\(usb-/ && $1 ~ /video/ { print $1; exit }'
 }
 
 look() {
