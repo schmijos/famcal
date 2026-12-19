@@ -51,11 +51,11 @@ def test_only_the_panel_inks_are_used_so_nothing_gets_dithered_by_the_driver():
     assert colours_in(image, (0, 0, 480, 800)) <= set(PALETTE.values())
 
 
-def test_this_week_left_next_week_right_and_today_has_a_red_frame():
+def test_three_weeks_side_by_side_and_today_has_a_red_frame():
     image = render_portrait(WEDNESDAY, [])
 
     x0, y0, x1, y1 = cell_box(2)
-    assert cell_box(0)[0] == 0 and cell_box(7)[0] > 200
+    assert cell_box(0)[0] == 0 and 150 < cell_box(7)[0] < 170 and 310 < cell_box(14)[0] < 330
     assert cell_box(13)[3] == 799
     assert image.getpixel((x0 + 2, (y0 + y1) // 2)) == PALETTE["red"]
     assert image.getpixel((x1 - 2, (y0 + y1) // 2)) == PALETTE["red"]

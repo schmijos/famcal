@@ -10,7 +10,7 @@ from famcal.agenda import agenda
 WIDTH, HEIGHT = 800, 480
 # The panel hangs in portrait; the picture is drawn upright and turned for the landscape controller.
 PORTRAIT = (HEIGHT, WIDTH)
-ROTATION = -90
+ROTATION = 90
 
 # The seven inks of the Waveshare 7.3" (F) panel, as its driver's getbuffer() quantizes them.
 PALETTE = {
@@ -26,7 +26,7 @@ BLACK, WHITE, RED = PALETTE["black"], PALETTE["white"], PALETTE["red"]
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
-WEEKS = 2
+WEEKS = 3
 
 GRID_TOP = 26
 LABEL_WIDTH = 40
