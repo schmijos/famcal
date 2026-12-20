@@ -1,10 +1,10 @@
 # famcal
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
-Portrait, seven days from today as columns with hours down the side, in the look of the first iPod
+Landscape, seven days from today as columns with hours down the side, in the look of the first iPod
 (Arial 11 px, title bar, thin rules, today as a red selection bar). Appointments are coloured blocks from start
 to end and share the width where they overlap; hours widen beyond 7–20 for earlier or later ones. All-day
-events are a thin line on top and frame their days; weekends are dithered light red, a double hairline parts
+events are a thin bar across the top of their frame; weekends are dithered light red, a double hairline parts
 the weeks. Drawn upright and turned by `ROTATION` in render.py for the panel.
 
 <img src="docs/panel.jpg" width="320" alt="The panel in its packaging foam, showing the demo calendars, with the Raspberry Pi Zero 2 W beside it">

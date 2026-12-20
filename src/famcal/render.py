@@ -9,9 +9,9 @@ from PIL import Image, ImageDraw, ImageFont
 from famcal.agenda import Event
 
 WIDTH, HEIGHT = 800, 480
-# The panel hangs in portrait; the picture is drawn upright and turned for the landscape controller.
-PORTRAIT = (HEIGHT, WIDTH)
-ROTATION = 90
+# The picture is drawn upright and turned by ROTATION for the landscape controller.
+CANVAS = (WIDTH, HEIGHT)
+ROTATION = 0
 
 # The seven inks of the Waveshare 7.3" (F) panel, as its driver's getbuffer() quantizes them.
 PALETTE = {
@@ -108,7 +108,7 @@ class Layout:
 
     def x(self, column: int) -> int:
         """The rule left of the column; column DAYS is the right screen edge."""
-        return AXIS + round(column * (PORTRAIT[0] - AXIS) / DAYS)
+        return AXIS + round(column * (CANVAS[0] - AXIS) / DAYS)
 
     def week_break(self, column: int) -> bool:
         return column > 0 and self.days[column].weekday() == 0
@@ -135,7 +135,7 @@ class Layout:
 
     @property
     def time_bottom(self) -> int:
-        return PORTRAIT[1] - 2 - self.lanes * FRAME
+        return CANVAS[1] - 2 - self.lanes * FRAME
 
     def y(self, hours: float) -> int:
         span = self.last_hour - self.first_hour
@@ -230,17 +230,17 @@ def _with_slot(block: Block, slot: int, slots: int) -> Block:
 
 
 def render(today: date, events: list[Event]) -> Image.Image:
-    image = render_portrait(today, events).rotate(ROTATION, expand=True)
+    image = render_upright(today, events).rotate(ROTATION, expand=True)
     assert image.size == (WIDTH, HEIGHT)
     return image
 
 
-def render_portrait(today: date, events: list[Event]) -> Image.Image:
+def render_upright(today: date, events: list[Event]) -> Image.Image:
     plan = layout(today, events)
-    image = Image.new("RGB", PORTRAIT, WHITE)
+    image = Image.new("RGB", CANVAS, WHITE)
     draw = ImageDraw.Draw(image)
     draw.fontmode = "1"
-    width, height = PORTRAIT
+    width, height = CANVAS
 
     for column, day in enumerate(plan.days):
         left, right = plan.inner(column)
@@ -265,7 +265,8 @@ def render_portrait(today: date, events: list[Event]) -> Image.Image:
     for band in plan.bands:
         _frame(draw, plan, band)
     for band in plan.bands:
-        left, right = plan.content(band.first)[0], plan.content(band.last)[1]
+        inset = band.lane * FRAME
+        left, right = plan.inner(band.first)[0] + inset, plan.inner(band.last)[1] - inset
         _all_day_line(draw, (left, plan.lane_top(band.lane), right), band)
     for block in plan.blocks:
         _appointment(draw, plan.block_box(block), block, plan.days[block.column])
@@ -280,7 +281,7 @@ def _title(draw, plan: Layout) -> None:
         title = f"{MONTH_NAMES[first.month - 1]} – {MONTH_NAMES[last.month - 1]} {last.year}"
     else:
         title = f"{MONTH_NAMES[first.month - 1]} {first.year} – {MONTH_NAMES[last.month - 1]} {last.year}"
-    width = PORTRAIT[0]
+    width = CANVAS[0]
     draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(16, bold=True), fill=BLACK, anchor="ms")
     draw.line((0, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
     draw.line((0, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
@@ -290,7 +291,7 @@ def _hour_rules(draw, plan: Layout) -> None:
     font = _font(SIZE)
     for hour in range(plan.first_hour, plan.last_hour):
         y = plan.y(hour)
-        for x in range(AXIS, PORTRAIT[0]):
+        for x in range(AXIS, CANVAS[0]):
             if (x - AXIS) % HOUR_RULE[0] < HOUR_RULE[1]:
                 draw.point((x, y), fill=BLACK)
         draw.text((AXIS - 3, y + 1), str(hour), font=font, fill=BLACK, anchor="ra")
@@ -318,7 +319,7 @@ def _frame(draw, plan: Layout, band: Band) -> None:
     inset = band.lane * FRAME
     left = plan.inner(band.first)[0] + inset
     right = plan.inner(band.last)[1] - inset
-    box = (left, TITLE_HEIGHT + 1 + inset, right, PORTRAIT[1] - 1 - inset)
+    box = (left, TITLE_HEIGHT + 1 + inset, right, CANVAS[1] - 1 - inset)
     draw.rectangle(box, outline=PALETTE[band.event.color], width=FRAME)
 
 
@@ -326,11 +327,9 @@ def _all_day_line(draw, where, band: Band) -> None:
     left, top, right = where
     ink, edge = _inks(band.event.color)
     bold = _font(SIZE, bold=True)
-    draw.rounded_rectangle(
-        (left, top, right, top + STEP - 2), RADIUS, fill=PALETTE[band.event.color], outline=edge
-    )
-    label = _fit(band.label, bold, right - left - 5)
-    draw.text((left + 3, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
+    draw.rectangle((left, top, right, top + STEP - 2), fill=PALETTE[band.event.color], outline=edge)
+    label = _fit(band.label, bold, right - left - 2 * FRAME - 4)
+    draw.text((left + FRAME + 2, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
 
 
 def _appointment(draw, box, block: Block, day: date) -> None:

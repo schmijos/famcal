@@ -11,7 +11,7 @@ from famcal.render import (
     _wrap,
     layout,
     render,
-    render_portrait,
+    render_upright,
 )
 
 ZURICH = ZoneInfo("Europe/Zurich")
@@ -45,8 +45,8 @@ def column_body(plan, column):
     return (left, plan.time_top + 1, right + 1, plan.time_bottom)
 
 
-def test_portrait_picture_is_turned_to_fit_the_landscape_panel():
-    assert render_portrait(WEDNESDAY, []).size == (480, 800)
+def test_picture_fills_the_landscape_panel():
+    assert render_upright(WEDNESDAY, []).size == (800, 480)
     assert render(WEDNESDAY, []).size == (800, 480)
 
 
@@ -56,9 +56,9 @@ def test_only_the_panel_inks_are_used_so_nothing_gets_dithered_by_the_driver():
         for n, colour in enumerate(c for c in PALETTE if c != "white")
     ] + [all_day("Ferien", THURSDAY, THURSDAY, "green")]
 
-    image = render_portrait(WEDNESDAY, events)
+    image = render_upright(WEDNESDAY, events)
 
-    assert colours_in(image, (0, 0, 480, 800)) <= set(PALETTE.values())
+    assert colours_in(image, (0, 0, 800, 480)) <= set(PALETTE.values())
 
 
 def test_the_week_starts_today_and_runs_seven_days():
@@ -66,15 +66,15 @@ def test_the_week_starts_today_and_runs_seven_days():
     events = [timed("Zu spät", a_week_later, (10, 0), (11, 0), "green")]
 
     plan = layout(WEDNESDAY, events)
-    image = render_portrait(WEDNESDAY, events)
+    image = render_upright(WEDNESDAY, events)
 
     assert plan.days[0] == WEDNESDAY and plan.days[-1] == date(2026, 12, 22)
-    assert PALETTE["green"] not in colours_in(image, (0, 0, 480, 800))
+    assert PALETTE["green"] not in colours_in(image, (0, 0, 800, 480))
 
 
 def test_today_heading_is_the_red_selection_bar_and_no_other_day_is_red():
     plan = layout(WEDNESDAY, [])
-    image = render_portrait(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
 
     right = plan.inner(0)[1]
     assert image.getpixel((right - 1, TITLE_HEIGHT + 4)) == PALETTE["red"]
@@ -84,7 +84,7 @@ def test_today_heading_is_the_red_selection_bar_and_no_other_day_is_red():
 
 def test_weekend_days_are_dithered_light_red_and_weekdays_stay_white():
     plan = layout(WEDNESDAY, [])
-    image = render_portrait(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
 
     saturday, sunday, monday = 3, 4, 5
     for weekend in (saturday, sunday):
@@ -100,7 +100,7 @@ def test_appointment_spans_from_its_start_to_its_end():
     swimming = timed("Schwimmen", THURSDAY, (16, 0), (17, 30), "blue")
 
     plan = layout(WEDNESDAY, [swimming])
-    image = render_portrait(WEDNESDAY, [swimming])
+    image = render_upright(WEDNESDAY, [swimming])
 
     x = plan.content(1)[1] - 3
     assert image.getpixel((x, plan.y(16) + 1)) == PALETTE["blue"]
@@ -113,7 +113,7 @@ def test_blue_appointment_carries_white_text():
     swimming = timed("Schwimmen", THURSDAY, (16, 0), (17, 30), "blue")
 
     plan = layout(WEDNESDAY, [swimming])
-    image = render_portrait(WEDNESDAY, [swimming])
+    image = render_upright(WEDNESDAY, [swimming])
 
     x0, y0, x1, y1 = plan.block_box(plan.blocks[0])
     assert colours_in(image, (x0 + 2, y0 + 2, x1 - 1, y1 - 1)) == {PALETTE["blue"], PALETTE["white"]}
@@ -123,7 +123,7 @@ def test_yellow_appointment_gets_black_text_and_a_black_edge():
     party = timed("Geburtstagsfest", THURSDAY, (14, 0), (16, 0), "yellow")
 
     plan = layout(WEDNESDAY, [party])
-    image = render_portrait(WEDNESDAY, [party])
+    image = render_upright(WEDNESDAY, [party])
 
     x0, y0, x1, y1 = plan.block_box(plan.blocks[0])
     assert image.getpixel(((x0 + x1) // 2, y0)) == PALETTE["black"]
@@ -135,7 +135,7 @@ def test_overlapping_appointments_share_the_day_side_by_side():
     call = timed("Telefon", THURSDAY, (10, 0), (12, 0), "green")
 
     plan = layout(WEDNESDAY, [dentist, call])
-    image = render_portrait(WEDNESDAY, [dentist, call])
+    image = render_upright(WEDNESDAY, [dentist, call])
 
     left, right = plan.content(1)
     assert image.getpixel((left + 2, plan.y(10.5))) == PALETTE["blue"]
@@ -148,7 +148,7 @@ def test_back_to_back_appointments_each_keep_the_full_width():
     second = timed("Telefon", THURSDAY, (10, 0), (11, 0), "green")
 
     plan = layout(WEDNESDAY, [first, second])
-    image = render_portrait(WEDNESDAY, [first, second])
+    image = render_upright(WEDNESDAY, [first, second])
 
     left, right = plan.content(1)
     assert image.getpixel((right - 2, plan.y(9.5))) == PALETTE["blue"]
@@ -169,7 +169,7 @@ def test_appointment_past_midnight_continues_the_next_morning():
     party = Event("Silvester", at(WEDNESDAY, 22), at(THURSDAY, 1), "orange")
 
     plan = layout(WEDNESDAY, [party])
-    image = render_portrait(WEDNESDAY, [party])
+    image = render_upright(WEDNESDAY, [party])
 
     assert PALETTE["orange"] in colours_in(image, column_body(plan, 0))
     assert PALETTE["orange"] in colours_in(image, column_body(plan, 1))
@@ -180,7 +180,7 @@ def test_all_day_event_is_a_thin_line_on_top_and_frames_its_day():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
 
     plan = layout(WEDNESDAY, [rubbish])
-    image = render_portrait(WEDNESDAY, [rubbish])
+    image = render_upright(WEDNESDAY, [rubbish])
 
     left, right = plan.inner(1)
     top = plan.lane_top(0)
@@ -190,17 +190,29 @@ def test_all_day_event_is_a_thin_line_on_top_and_frames_its_day():
     assert PALETTE["green"] not in colours_in(image, column_body(plan, 2))
 
 
+def test_all_day_line_is_square_and_spans_its_frame_from_side_to_side():
+    rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
+
+    plan = layout(WEDNESDAY, [rubbish])
+    image = render_upright(WEDNESDAY, [rubbish])
+
+    left, right = plan.inner(1)
+    top = plan.lane_top(0)
+    assert image.getpixel((left + FRAME, top)) == PALETTE["green"]
+    assert image.getpixel((right - FRAME, top)) == PALETTE["green"]
+
+
 def test_multi_day_event_frames_its_days_as_one():
     holidays = all_day("Skiferien", THURSDAY, date(2026, 12, 19), "blue")
 
     plan = layout(WEDNESDAY, [holidays])
-    image = render_portrait(WEDNESDAY, [holidays])
+    image = render_upright(WEDNESDAY, [holidays])
 
     thursday, friday, saturday = 1, 2, 3
     assert image.getpixel((plan.inner(thursday)[0], plan.y(12))) == PALETTE["blue"]
     assert image.getpixel((plan.inner(thursday)[1], plan.y(12))) != PALETTE["blue"]
     assert image.getpixel((plan.inner(saturday)[1], plan.y(12))) == PALETTE["blue"]
-    assert image.getpixel((plan.x(friday), 799)) == PALETTE["blue"]
+    assert image.getpixel((plan.x(friday), 479)) == PALETTE["blue"]
 
 
 def test_two_all_day_events_on_one_day_nest_their_frames():
@@ -208,7 +220,7 @@ def test_two_all_day_events_on_one_day_nest_their_frames():
     birthday = all_day("Geburtstag Lea", THURSDAY, THURSDAY, "orange")
 
     plan = layout(WEDNESDAY, [rubbish, birthday])
-    image = render_portrait(WEDNESDAY, [rubbish, birthday])
+    image = render_upright(WEDNESDAY, [rubbish, birthday])
 
     left = plan.inner(1)[0]
     outer, inner = image.getpixel((left, plan.y(12))), image.getpixel((left + FRAME, plan.y(12)))
@@ -227,7 +239,7 @@ def test_appointment_lasting_a_day_or_longer_is_shown_like_an_all_day_event():
 
 def test_a_week_with_monday_in_it_parts_the_weeks_with_a_double_hairline():
     plan = layout(WEDNESDAY, [])
-    image = render_portrait(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
 
     monday = 5
     x, y = plan.x(monday), plan.y(12.5)
