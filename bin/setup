@@ -5,6 +5,17 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 uv sync
+
+# Verdana may only be passed on as Microsoft's own installer, so every machine fetches that and unpacks it.
+if [ ! -f fonts/verdana/Verdana.TTF ] || [ ! -f fonts/verdana/Verdanab.TTF ]; then
+  download="$(mktemp -d)"
+  curl -sSfL -o "$download/verdan32.exe" \
+    'https://downloads.sourceforge.net/project/corefonts/the%20fonts/final/verdan32.exe'
+  echo "c1cb61255e363166794e47664e2f21af8e3a26cb6346eb8d2ae2fa85dd5aad96  $download/verdan32.exe" | sha256sum -c --quiet
+  mkdir -p fonts/verdana
+  bsdtar -xf "$download/verdan32.exe" -C fonts/verdana Verdana.TTF Verdanab.TTF
+  rm -rf "$download"
+fi
 mkdir -p .dev tmp
 [ -f .dev/pi_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C famcal-dev -f .dev/pi_ed25519
 [ -f config.toml ] || echo "No config.toml yet: copy config.example.toml (bin/run uses the demo calendars until then)."

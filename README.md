@@ -1,7 +1,7 @@
 # famcal
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
-Portrait, three weeks as columns of days, in the look of the first iPod (PT Sans Narrow Bold, title bar, thin rules,
+Portrait, three weeks as columns of days, in the look of the first iPod (Verdana 11 px, title bar, thin rules,
 today as a red selection bar); past days keep only their date, weekends are dithered
 light red, today has a red frame. Drawn upright and turned by `ROTATION` in render.py for the panel.
 
@@ -10,7 +10,7 @@ Calendars come from each Google calendar's *secret address in iCal format*, so n
 ## Local
 
 ```sh
-bin/setup                       # uv env + .dev/pi_ed25519
+bin/setup                       # uv env, Verdana from Microsoft's corefonts, .dev/pi_ed25519
 bin/check                       # ruff + pytest
 bin/run [--today 2026-12-16]    # tmp/famcal.png, demo calendars until config.toml exists
 ```
