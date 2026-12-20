@@ -1,11 +1,12 @@
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import cache
+from math import ceil, floor
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from famcal.agenda import agenda
+from famcal.agenda import Event
 
 WIDTH, HEIGHT = 800, 480
 # The panel hangs in portrait; the picture is drawn upright and turned for the landscape controller.
@@ -30,21 +31,20 @@ MONTH_NAMES = [
     "Januar", "Februar", "März", "April", "Mai", "Juni",
     "Juli", "August", "September", "Oktober", "November", "Dezember",
 ]  # fmt: skip
-WEEKS = 3
+DAYS = 7
 
-# Looks of the first iPod: Arial, a title bar over a double rule, thin list rules, an inverted selection.
+# Looks of the first iPod: Arial, a title bar over a double rule, thin rules, an inverted selection.
 TITLE_HEIGHT = 28
-WEEK_HEADER = 20
-GRID_TOP = TITLE_HEIGHT + WEEK_HEADER
 DAY_HEADER = 18
-INSET = 6
-COLUMN_RULE = 3  # line, gap, line at each week's left edge
-JOIN_LEFT = COLUMN_RULE
-TODAY_FRAME = 2
-DAY_RULE = (5, 3)  # dashes of 3 pixels, gaps of 2
-SIZE, STEP = 11, 14
+HEADER_BOTTOM = TITLE_HEIGHT + DAY_HEADER
+AXIS = 18  # hour labels left of the days
+FRAME = 2  # every all-day event frames its days with a ring this wide
+SIZE, STEP = 11, 14  # type size, height of an all-day line
+LINE = 12  # line height inside an appointment
 RADIUS = 3
-# Light chips get a black edge so they hold on a light background.
+HOUR_RULE = (5, 3)  # dashes of 3 pixels, gaps of 2
+EARLIEST, LATEST = 7, 20  # hours always shown; earlier or later appointments widen them
+# Light inks get black text and a black edge so they hold on a light background.
 LIGHT = {"yellow"}
 
 FONTS = Path(__file__).resolve().parents[2] / "fonts"
@@ -58,195 +58,302 @@ def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(path), size)
 
 
+def _cap() -> int:
+    return -_font(SIZE).getbbox("H", anchor="ls")[1]
+
+
 def _centred(height: int) -> int:
     """Baseline offset that centres capitals in a band of `height` pixels."""
-    cap = -_font(SIZE).getbbox("H", anchor="ls")[1]
-    return (height + cap + 1) // 2
+    return (height + _cap() + 1) // 2
 
 
-def first_day(today: date) -> date:
-    return today - timedelta(days=today.weekday())
+@dataclass(frozen=True)
+class Band:
+    """An all-day event, or one lasting a day or longer: a line on top and a frame around its days."""
+
+    event: Event
+    lane: int
+    first: int
+    last: int
+    label: str
 
 
-def cell_box(index: int) -> tuple[int, int, int, int]:
-    """Cell of day `index` counted from this week's Monday, in the upright portrait picture."""
-    assert 0 <= index < 7 * WEEKS, f"cell {index} outside the grid"
-    week, weekday = divmod(index, 7)
-    width, height = PORTRAIT
-    return (
-        round(week * (width - 1) / WEEKS),
-        GRID_TOP + round(weekday * (height - 1 - GRID_TOP) / 7),
-        round((week + 1) * (width - 1) / WEEKS),
-        GRID_TOP + round((weekday + 1) * (height - 1 - GRID_TOP) / 7),
-    )
+@dataclass(frozen=True)
+class Block:
+    """An appointment on one day, from `start` to `end` in hours since that day's midnight."""
+
+    event: Event
+    column: int
+    start: float
+    end: float
+    slot: int = 0
+    slots: int = 1
 
 
-def render(today: date, events: list) -> Image.Image:
+@dataclass(frozen=True)
+class Layout:
+    today: date
+    bands: tuple[Band, ...]
+    blocks: tuple[Block, ...]
+    first_hour: int
+    last_hour: int
+
+    @property
+    def days(self) -> list[date]:
+        return [self.today + timedelta(days=column) for column in range(DAYS)]
+
+    @property
+    def lanes(self) -> int:
+        return max((band.lane + 1 for band in self.bands), default=0)
+
+    def x(self, column: int) -> int:
+        """The rule left of the column; column DAYS is the right screen edge."""
+        return AXIS + round(column * (PORTRAIT[0] - AXIS) / DAYS)
+
+    def week_break(self, column: int) -> bool:
+        return column > 0 and self.days[column].weekday() == 0
+
+    def inner(self, column: int) -> tuple[int, int]:
+        left = self.x(column) + (3 if self.week_break(column) else 1)
+        return left, self.x(column + 1) - 1
+
+    def depth(self, column: int) -> int:
+        rings = max((band.lane + 1 for band in self.bands if band.first <= column <= band.last), default=0)
+        return rings * FRAME
+
+    def content(self, column: int) -> tuple[int, int]:
+        left, right = self.inner(column)
+        depth = self.depth(column)
+        return left + depth + 1, right - depth - 1
+
+    def lane_top(self, lane: int) -> int:
+        return HEADER_BOTTOM + 3 + lane * STEP
+
+    @property
+    def time_top(self) -> int:
+        return self.lane_top(self.lanes) + (2 if self.lanes else 0)
+
+    @property
+    def time_bottom(self) -> int:
+        return PORTRAIT[1] - 2 - self.lanes * FRAME
+
+    def y(self, hours: float) -> int:
+        span = self.last_hour - self.first_hour
+        return self.time_top + round((hours - self.first_hour) * (self.time_bottom - self.time_top) / span)
+
+    def block_box(self, block: Block) -> tuple[int, int, int, int]:
+        left, right = self.content(block.column)
+        width = right - left + 1
+        x0 = left + round(block.slot * width / block.slots)
+        x1 = left + round((block.slot + 1) * width / block.slots) - 1 - (block.slot < block.slots - 1)
+        top = self.y(block.start)
+        return x0, top, x1, max(self.y(block.end) - 1, top + LINE)
+
+
+def layout(today: date, events: list[Event]) -> Layout:
+    days = [today + timedelta(days=column) for column in range(DAYS)]
+    long = [e for e in events if _long(e) and e.first_day <= days[-1] and e.last_day >= today]
+    bands = _lanes(long, today)
+    segments = _segments([e for e in events if not _long(e)], days)
+    first_hour = min([EARLIEST] + [floor(block.start) for block in segments])
+    last_hour = max([LATEST] + [ceil(block.end) for block in segments])
+    plain = Layout(today, tuple(bands), tuple(segments), first_hour, last_hour)
+    # A short appointment is drawn one line high at least, so it shares the width with what it then touches.
+    shortest = (LINE + 1) * (last_hour - first_hour) / (plain.time_bottom - plain.time_top)
+    return Layout(today, tuple(bands), tuple(_slots(segments, shortest)), first_hour, last_hour)
+
+
+def _long(event: Event) -> bool:
+    return event.all_day or event.end - event.start >= timedelta(days=1)
+
+
+def _lanes(events: list[Event], today: date) -> list[Band]:
+    """Every long event keeps one lane through the week."""
+    spans = [
+        (event, max(0, (event.first_day - today).days), min(DAYS - 1, (event.last_day - today).days))
+        for event in events
+    ]
+    placed: list[Band] = []
+    for event, first, last in sorted(spans, key=lambda span: (span[1], span[1] - span[2], span[0].title)):
+        lane = 0
+        while any(band.lane == lane and band.first <= last and first <= band.last for band in placed):
+            lane += 1
+        starts_shown = event.first_day >= today
+        label = event.title if event.all_day or not starts_shown else f"{event.start:%H:%M} {event.title}"
+        placed.append(Band(event, lane, first, last, label))
+    return placed
+
+
+def _hours(moment: datetime) -> float:
+    return moment.hour + moment.minute / 60
+
+
+def _segments(events: list[Event], days: list[date]) -> list[Block]:
+    segments = []
+    for column, day in enumerate(days):
+        for event in events:
+            if not event.on(day):
+                continue
+            start = 0.0 if event.start.date() < day else _hours(event.start)
+            end = 24.0 if event.end.date() > day else _hours(event.end)
+            segments.append(Block(event, column, start, max(start, end)))
+    return segments
+
+
+def _slots(segments: list[Block], shortest: float) -> list[Block]:
+    """Appointments that overlap split their day's width; each cluster of overlaps gets as many slots as it needs."""
+    placed = []
+    for column in range(DAYS):
+        day = sorted(
+            (block for block in segments if block.column == column),
+            key=lambda block: (block.start, -block.end, block.event.title),
+        )
+        cluster: list[tuple[Block, int]] = []
+        slot_ends: list[float] = []
+        for block in day:
+            end = max(block.end, block.start + shortest)
+            if cluster and block.start >= max(slot_ends):
+                placed += [_with_slot(b, slot, len(slot_ends)) for b, slot in cluster]
+                cluster, slot_ends = [], []
+            slot = next((i for i, taken in enumerate(slot_ends) if taken <= block.start), len(slot_ends))
+            if slot == len(slot_ends):
+                slot_ends.append(end)
+            else:
+                slot_ends[slot] = end
+            cluster.append((block, slot))
+        placed += [_with_slot(b, slot, len(slot_ends)) for b, slot in cluster]
+    return placed
+
+
+def _with_slot(block: Block, slot: int, slots: int) -> Block:
+    return Block(block.event, block.column, block.start, block.end, slot, slots)
+
+
+def render(today: date, events: list[Event]) -> Image.Image:
     image = render_portrait(today, events).rotate(ROTATION, expand=True)
     assert image.size == (WIDTH, HEIGHT)
     return image
 
 
-def render_portrait(today: date, events: list) -> Image.Image:
+def render_portrait(today: date, events: list[Event]) -> Image.Image:
+    plan = layout(today, events)
     image = Image.new("RGB", PORTRAIT, WHITE)
     draw = ImageDraw.Draw(image)
     draw.fontmode = "1"
     width, height = PORTRAIT
 
-    title = f"{MONTH_NAMES[today.month - 1]} {today.year}"
+    for column, day in enumerate(plan.days):
+        left, right = plan.inner(column)
+        if day.weekday() >= 5:
+            # Every fourth pixel red: a light pink the panel can show.
+            image.paste(_dither(right - left + 1, height - TITLE_HEIGHT - 1), (left, TITLE_HEIGHT + 1))
+    left, right = plan.inner(0)
+    # The iPod's selection bar, in red: today is always the first day.
+    draw.rectangle((left, TITLE_HEIGHT + 1, right, HEADER_BOTTOM - 1), fill=RED)
+
+    _hour_rules(draw, plan)
+    _title(draw, plan)
+    draw.line((0, HEADER_BOTTOM, width, HEADER_BOTTOM), fill=BLACK)
+    for column in range(DAYS):
+        x = plan.x(column)
+        draw.line((x, TITLE_HEIGHT, x, height), fill=BLACK)
+        if plan.week_break(column):
+            draw.line((x + 2, TITLE_HEIGHT, x + 2, height), fill=BLACK)
+    for column, day in enumerate(plan.days):
+        _day_header(draw, plan, column, day)
+
+    for band in plan.bands:
+        _frame(draw, plan, band)
+    for band in plan.bands:
+        left, right = plan.content(band.first)[0], plan.content(band.last)[1]
+        _all_day_line(draw, (left, plan.lane_top(band.lane), right), band)
+    for block in plan.blocks:
+        _appointment(draw, plan.block_box(block), block, plan.days[block.column])
+    return image
+
+
+def _title(draw, plan: Layout) -> None:
+    first, last = plan.days[0], plan.days[-1]
+    if first.month == last.month:
+        title = f"{MONTH_NAMES[first.month - 1]} {first.year}"
+    elif first.year == last.year:
+        title = f"{MONTH_NAMES[first.month - 1]} – {MONTH_NAMES[last.month - 1]} {last.year}"
+    else:
+        title = f"{MONTH_NAMES[first.month - 1]} {first.year} – {MONTH_NAMES[last.month - 1]} {last.year}"
+    width = PORTRAIT[0]
     draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(16, bold=True), fill=BLACK, anchor="ms")
     draw.line((0, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
     draw.line((0, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
 
-    start = first_day(today)
-    for week in range(WEEKS):
-        monday = start + timedelta(days=7 * week)
-        x0, _, x1, _ = cell_box(week * 7)
-        draw.text(
-            ((x0 + x1) // 2, GRID_TOP - 6),
-            _week_title(monday),
-            font=_font(SIZE, bold=True),
-            fill=BLACK,
-            anchor="ms",
-        )
-        _week(image, draw, week, monday, today, events)
 
-    draw.line((0, GRID_TOP, width, GRID_TOP), fill=BLACK)
-    for week in range(1, WEEKS):
-        x = cell_box(week * 7)[0]
-        draw.line((x + 1, TITLE_HEIGHT, x + 1, height), fill=WHITE)
-        draw.line((x, TITLE_HEIGHT, x, height), fill=BLACK)
-        draw.line((x + 2, TITLE_HEIGHT, x + 2, height), fill=BLACK)
-    index = (today - start).days
-    x0, y0, x1, y1 = cell_box(index)
-    draw.rectangle((_inner_left(x0), y0 + 1, x1 - 1, y1 - 1), outline=RED, width=TODAY_FRAME)
-    return image
+def _hour_rules(draw, plan: Layout) -> None:
+    font = _font(SIZE)
+    for hour in range(plan.first_hour, plan.last_hour):
+        y = plan.y(hour)
+        for x in range(AXIS, PORTRAIT[0]):
+            if (x - AXIS) % HOUR_RULE[0] < HOUR_RULE[1]:
+                draw.point((x, y), fill=BLACK)
+        draw.text((AXIS - 3, y + 1), str(hour), font=font, fill=BLACK, anchor="ra")
 
 
-def _inner_left(x0: int) -> int:
-    """First pixel right of the column's left edge: the screen edge, or a double hairline."""
-    return x0 + 1 if x0 == 0 else x0 + COLUMN_RULE
-
-
-def _week_title(monday: date) -> str:
-    sunday = monday + timedelta(days=6)
-    if monday.month == sunday.month:
-        return f"{monday.day}.–{sunday.day}. {MONTHS[sunday.month - 1]}"
-    return f"{monday.day}. {MONTHS[monday.month - 1]} – {sunday.day}. {MONTHS[sunday.month - 1]}"
-
-
-ALL_DAY, TIMED, MORE = "all_day", "timed", "more"
-
-
-@dataclass(frozen=True)
-class Line:
-    color: str
-    text: str
-    kind: str
-    time: str = ""
-
-
-def _line(event, day: date) -> Line:
-    if event.all_day:
-        return Line(event.color, event.title, ALL_DAY)
-    return Line(event.color, event.title, TIMED, f"{event.start:%H:%M}")
-
-
-def events_top(box) -> int:
-    return box[1] + DAY_HEADER + 3
-
-
-def _week(image, draw, week, monday, today, events):
-    days = [monday + timedelta(days=weekday) for weekday in range(7)]
-    boxes = [cell_box(week * 7 + weekday) for weekday in range(7)]
-    for box, day in zip(boxes, days):
-        _day_header(image, draw, box, day, day == today)
-
-    upcoming = [weekday for weekday, day in enumerate(days) if day >= today]
-    spanning = [
-        e for e in events if e.multi_day and e.first_day <= days[-1] and e.last_day >= max(days[0], today)
-    ]
-    bands = _lanes(spanning, days, upcoming[0] if upcoming else 7)
-    room = (boxes[0][3] - events_top(boxes[0]) - 2) // STEP
-
-    for event, lane, first, last in bands:
-        if lane >= room:
-            continue
-        # A thin bar down the column's edge joins the event's chips from day to day.
-        for weekday in range(first, last):
-            x0 = boxes[weekday][0]
-            top = events_top(boxes[weekday]) + lane * STEP
-            bottom = events_top(boxes[weekday + 1]) + lane * STEP + STEP - 2
-            draw.rectangle((x0 + JOIN_LEFT, top, x0 + JOIN_LEFT + 2, bottom), fill=PALETTE[event.color])
-        for weekday in range(first, last + 1):
-            x0, _, x1, _ = boxes[weekday]
-            starts_here = days[weekday] == event.first_day
-            label = event.title if event.all_day or not starts_here else f"{event.start:%H:%M} {event.title}"
-            left = x0 + JOIN_LEFT if last > first else x0 + INSET
-            top = events_top(boxes[weekday]) + lane * STEP
-            _draw_line(draw, left, x1 - INSET, top, Line(event.color, label, ALL_DAY))
-
-    for weekday, day in enumerate(days):
-        if day < today:
-            continue
-        taken = {lane for _, lane, first, last in bands if first <= weekday <= last and lane < room}
-        hidden_bands = sum(1 for _, lane, first, last in bands if first <= weekday <= last) - len(taken)
-        free = [slot for slot in range(room) if slot not in taken]
-        lines = [_line(e, day) for e in agenda(events, day) if not e.multi_day]
-        if hidden_bands or len(lines) > len(free):
-            shown = max(0, len(free) - 1)
-            more = len(lines) - shown + hidden_bands
-            lines = lines[:shown] + [Line("black", f"+{more} weitere", MORE)]
-        x0, _, x1, _ = boxes[weekday]
-        for slot, line in zip(free, lines):
-            _draw_line(draw, x0 + INSET, x1 - INSET, events_top(boxes[weekday]) + slot * STEP, line)
-
-
-def _lanes(events, days, first_upcoming):
-    """Each multi-day event keeps one line through the week; returns (event, lane, first day, last day)."""
-    placed = []
-    spans = [
-        (
-            event,
-            max(first_upcoming, (event.first_day - days[0]).days),
-            min(6, (event.last_day - days[0]).days),
-        )
-        for event in events
-    ]
-    for event, first, last in sorted(spans, key=lambda span: (span[1], span[1] - span[2], span[0].title)):
-        lane = 0
-        while any(
-            lane == other and o_first <= last and first <= o_last for _, other, o_first, o_last in placed
-        ):
-            lane += 1
-        placed.append((event, lane, first, last))
-    return placed
-
-
-def _day_header(image, draw, box, day, is_today):
-    x0, y0, x1, y1 = box
-    if day.weekday() >= 5:
-        # Every fourth pixel red: a light pink the panel can show.
-        image.paste(_dither(x1 - x0, y1 - y0), (x0, y0))
-    if day.weekday() > 0:
-        # Days part with a broken rule, so the solid week columns stand out.
-        for x in range(x0, x1 + 1):
-            if (x - x0) % DAY_RULE[0] < DAY_RULE[1]:
-                draw.point((x, y0), fill=BLACK)
+def _day_header(draw, plan: Layout, column: int, day: date) -> None:
     weekday = WEEKDAYS[day.weekday()]
     label = f"{weekday} {day.day}" if day.day != 1 else f"{weekday} 1. {MONTHS[day.month - 1]}"
     heading = _font(SIZE, bold=True)
-    baseline = y0 + 1 + _centred(DAY_HEADER)
-    if is_today:
-        # The iPod's selection bar, in red.
-        draw.rectangle((_inner_left(x0), y0 + 1, x1 - 1, y0 + DAY_HEADER), fill=RED)
-        draw.text((x0 + INSET, baseline), label, font=heading, fill=WHITE, anchor="ls")
-        draw.text((x1 - INSET, baseline), ">", font=heading, fill=WHITE, anchor="rs")
-    else:
-        if day.weekday() >= 5:
-            draw.rectangle((x0 + INSET - 2, y0 + 2, x0 + INSET + heading.getlength(label) + 1, y0 + DAY_HEADER - 1),
-                           fill=WHITE)  # fmt: skip
-        draw.text((x0 + INSET, baseline), label, font=heading, fill=BLACK, anchor="ls")
+    left, right = plan.content(column)
+    baseline = TITLE_HEIGHT + 1 + _centred(DAY_HEADER)
+    if column == 0:
+        draw.text((left + 2, baseline), label, font=heading, fill=WHITE, anchor="ls")
+        if heading.getlength(label + " >") < right - left - 4:
+            draw.text((right - 2, baseline), ">", font=heading, fill=WHITE, anchor="rs")
+        return
+    if day.weekday() >= 5:
+        draw.rectangle(
+            (left, TITLE_HEIGHT + 2, left + heading.getlength(label) + 3, HEADER_BOTTOM - 2), fill=WHITE
+        )
+    draw.text((left + 2, baseline), label, font=heading, fill=BLACK, anchor="ls")
+
+
+def _frame(draw, plan: Layout, band: Band) -> None:
+    inset = band.lane * FRAME
+    left = plan.inner(band.first)[0] + inset
+    right = plan.inner(band.last)[1] - inset
+    box = (left, TITLE_HEIGHT + 1 + inset, right, PORTRAIT[1] - 1 - inset)
+    draw.rectangle(box, outline=PALETTE[band.event.color], width=FRAME)
+
+
+def _all_day_line(draw, where, band: Band) -> None:
+    left, top, right = where
+    ink, edge = _inks(band.event.color)
+    bold = _font(SIZE, bold=True)
+    draw.rounded_rectangle(
+        (left, top, right, top + STEP - 2), RADIUS, fill=PALETTE[band.event.color], outline=edge
+    )
+    label = _fit(band.label, bold, right - left - 5)
+    draw.text((left + 3, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
+
+
+def _appointment(draw, box, block: Block, day: date) -> None:
+    x0, y0, x1, y1 = box
+    ink, edge = _inks(block.event.color)
+    draw.rounded_rectangle(box, RADIUS, fill=PALETTE[block.event.color], outline=edge)
+    regular, bold = _font(SIZE), _font(SIZE, bold=True)
+    width = x1 - x0 - 4
+    baseline = y0 + 2 + _cap()
+    rows = (y1 - baseline - 2) // LINE + 1
+    if rows <= 1:
+        draw.text((x0 + 2, baseline), _fit(block.event.title, bold, width), font=bold, fill=ink, anchor="ls")
+        return
+    first = f"{block.event.start:%H:%M}" if block.event.start.date() == day else "…"
+    draw.text((x0 + 2, baseline), _fit(first, bold, width), font=bold, fill=ink, anchor="ls")
+    for row, text in enumerate(_wrap(block.event.title, regular, width, rows - 1), start=1):
+        draw.text((x0 + 2, baseline + row * LINE), text, font=regular, fill=ink, anchor="ls")
+
+
+def _inks(color: str):
+    if color in LIGHT:
+        return BLACK, BLACK
+    return WHITE, None
 
 
 @cache
@@ -259,29 +366,18 @@ def _dither(width: int, height: int) -> Image.Image:
     return tile
 
 
-def _draw_line(draw, x0, x1, top, line):
-    font, bold = _font(SIZE), _font(SIZE, bold=True)
-    baseline = top + _centred(STEP - 2)
-    text_ink = BLACK if line.color in LIGHT else WHITE
-    edge = BLACK if line.color in LIGHT else None
-    bottom = top + STEP - 2
-    if line.kind == ALL_DAY:
-        draw.rounded_rectangle((x0, top, x1, bottom), RADIUS, fill=PALETTE[line.color], outline=edge)
-        draw.text(
-            (x0 + 4, baseline), _fit(line.text, bold, x1 - x0 - 7), font=bold, fill=text_ink, anchor="ls"
-        )
-    elif line.kind == TIMED:
-        # Coloured text is too thin to show its ink on the panel, so the time carries the colour as a chip.
-        chip_right = x0 + bold.getlength(line.time) + 6
-        draw.rounded_rectangle((x0, top, chip_right, bottom), RADIUS, fill=PALETTE[line.color], outline=edge)
-        draw.text((x0 + 3, baseline), line.time, font=bold, fill=text_ink, anchor="ls")
-        title_left = chip_right + 4
-        title = _fit(line.text, font, x1 - title_left)
-        # White behind the title keeps it readable on the dithered weekend.
-        draw.rectangle((chip_right + 1, top, title_left + font.getlength(title) + 2, bottom), fill=WHITE)
-        draw.text((title_left, baseline), title, font=font, fill=BLACK, anchor="ls")
-    else:
-        draw.text((x0 + 1, baseline), _fit(line.text, font, x1 - x0 - 2), font=font, fill=BLACK, anchor="ls")
+def _wrap(text: str, font, width: float, rows: int) -> list[str]:
+    """Breaks at spaces; a word wider than a line and the last row end in … when text is left."""
+    words = text.split()
+    lines: list[str] = []
+    while words and len(lines) < rows:
+        line = _fit(words.pop(0), font, width)
+        while words and font.getlength(f"{line} {words[0]}") <= width:
+            line = f"{line} {words.pop(0)}"
+        lines.append(line)
+    if words and lines:
+        lines[-1] = _fit(f"{lines[-1]} {' '.join(words)}", font, width)
+    return lines
 
 
 def _fit(text: str, font, width: float) -> str:

@@ -6,7 +6,7 @@ from PIL import Image
 
 from famcal import config as configuration
 from famcal.agenda import events_between
-from famcal.render import WEEKS, first_day, render
+from famcal.render import DAYS, render
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -46,8 +46,8 @@ def main(argv: list[str] | None = None) -> None:
 def calendar_image(args) -> Image.Image:
     config = configuration.load(args.config)
     today = args.today or datetime.now(config.tz).date()
-    first = first_day(today)
-    last = first + timedelta(days=7 * WEEKS - 1)
+    first = today
+    last = today + timedelta(days=DAYS - 1)
     events = [
         event
         for calendar in config.calendars
