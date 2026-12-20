@@ -6,14 +6,14 @@ cd "$root"
 
 uv sync
 
-# Verdana may only be passed on as Microsoft's own installer, so every machine fetches that and unpacks it.
-if [ ! -f fonts/verdana/Verdana.TTF ] || [ ! -f fonts/verdana/Verdanab.TTF ]; then
+# Arial may only be passed on as Microsoft's own installer, so every machine fetches that and unpacks it.
+if [ ! -f fonts/arial/Arial.TTF ] || [ ! -f fonts/arial/Arialbd.TTF ]; then
   download="$(mktemp -d)"
-  curl -sSfL -o "$download/verdan32.exe" \
-    'https://downloads.sourceforge.net/project/corefonts/the%20fonts/final/verdan32.exe'
-  echo "c1cb61255e363166794e47664e2f21af8e3a26cb6346eb8d2ae2fa85dd5aad96  $download/verdan32.exe" | sha256sum -c --quiet
-  mkdir -p fonts/verdana
-  bsdtar -xf "$download/verdan32.exe" -C fonts/verdana Verdana.TTF Verdanab.TTF
+  curl -sSfL -o "$download/arial32.exe" \
+    'https://downloads.sourceforge.net/project/corefonts/the%20fonts/final/arial32.exe'
+  echo "85297a4d146e9c87ac6f74822734bdee5f4b2a722d7eaa584b7f2cbf76f478f6  $download/arial32.exe" | sha256sum -c --quiet
+  mkdir -p fonts/arial
+  bsdtar -xf "$download/arial32.exe" -C fonts/arial Arial.TTF Arialbd.TTF
   rm -rf "$download"
 fi
 mkdir -p .dev tmp

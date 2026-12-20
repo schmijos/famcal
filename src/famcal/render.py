@@ -32,7 +32,7 @@ MONTH_NAMES = [
 ]  # fmt: skip
 WEEKS = 3
 
-# Looks of the first iPod: Verdana, a title bar over a double rule, thin list rules, an inverted selection.
+# Looks of the first iPod: Arial, a title bar over a double rule, thin list rules, an inverted selection.
 TITLE_HEIGHT = 28
 WEEK_HEADER = 20
 GRID_TOP = TITLE_HEIGHT + WEEK_HEADER
@@ -50,9 +50,9 @@ FONTS = Path(__file__).resolve().parents[2] / "fonts"
 
 @cache
 def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    path = FONTS / "verdana" / ("Verdanab.TTF" if bold else "Verdana.TTF")
+    path = FONTS / "arial" / ("Arialbd.TTF" if bold else "Arial.TTF")
     if not path.exists():
-        raise FileNotFoundError(f"{path} missing: bin/setup fetches Verdana")
+        raise FileNotFoundError(f"{path} missing: bin/setup fetches Arial")
     return ImageFont.truetype(str(path), size)
 
 
@@ -92,7 +92,7 @@ def render_portrait(today: date, events: list) -> Image.Image:
     width, height = PORTRAIT
 
     title = f"{MONTH_NAMES[today.month - 1]} {today.year}"
-    draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(15, bold=True), fill=BLACK, anchor="ms")
+    draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(16, bold=True), fill=BLACK, anchor="ms")
     draw.line((0, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
     draw.line((0, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
 
