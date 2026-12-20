@@ -23,7 +23,7 @@ PALETTE = {
     "yellow": (255, 255, 0),
     "orange": (255, 128, 0),
 }
-BLACK, WHITE, RED, GREEN = PALETTE["black"], PALETTE["white"], PALETTE["red"], PALETTE["green"]
+BLACK, WHITE, RED, YELLOW = PALETTE["black"], PALETTE["white"], PALETTE["red"], PALETTE["yellow"]
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
@@ -45,7 +45,7 @@ RADIUS = 3
 HOUR_RULE = (5, 3)  # dashes of 3 pixels, gaps of 2
 EARLIEST, LATEST = 7, 20  # hours worth showing when there is room; appointments outside widen them
 ROWS_PER_HOUR = 3  # hours shown are cut to what leaves an hour-long appointment this many lines
-ALL_DAY = "yellow"  # every all-day event, whatever its calendar
+ALL_DAY = "green"  # every all-day event, whatever its calendar
 # Light inks get black text and a black edge so they hold on a light background.
 LIGHT = {"yellow"}
 
@@ -265,7 +265,7 @@ def render_upright(today: date, events: list[Event]) -> Image.Image:
     for column, day in enumerate(plan.days):
         left, right = plan.inner(column)
         if day.weekday() >= 5:
-            # Every fourth pixel green: a light green the panel can show.
+            # Every fourth pixel yellow: a light yellow the panel can show.
             image.paste(_dither(right - left + 1, height - TITLE_HEIGHT - 1), (left, TITLE_HEIGHT + 1))
     left, right = plan.inner(0)
     # The iPod's selection bar, in red: today is always the first day.
@@ -345,9 +345,9 @@ def _frame(draw, plan: Layout, band: Band) -> None:
 
 def _all_day_line(draw, where, band: Band) -> None:
     left, top, right = where
-    ink, edge = _inks(ALL_DAY)
+    ink, _ = _inks(ALL_DAY)
     bold = _font(SIZE, bold=True)
-    draw.rectangle((left, top, right, top + STEP - 2), fill=PALETTE[ALL_DAY], outline=edge)
+    draw.rectangle((left, top, right, top + STEP - 2), fill=PALETTE[ALL_DAY], outline=BLACK)
     label = _fit(band.label, bold, right - left - 2 * FRAME - 4)
     draw.text((left + FRAME + 2, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
 
@@ -391,7 +391,7 @@ def _dither(width: int, height: int) -> Image.Image:
     pixels = tile.load()
     for y in range(0, height, 2):
         for x in range(y // 2 % 2, width, 2):
-            pixels[x, y] = GREEN
+            pixels[x, y] = YELLOW
     return tile
 
 

@@ -4,8 +4,8 @@ Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800
 Landscape, seven days from today as columns with hours down the side, in the look of the first iPod
 (Arial 11 px, title bar, thin rules, today as a red selection bar). Appointments are coloured blocks from start
 to end, time and title on the first line, and share the width where they overlap. The hours shown are the
-week's appointments, padded within 7–20 as far as an hour still holds three lines. All-day events are a yellow
-bar across the top of a yellow frame; weekends are dithered light green, a double hairline parts the weeks. Drawn upright and turned by `ROTATION` in render.py for the panel.
+week's appointments, padded within 7–20 as far as an hour still holds three lines. All-day events are a green
+bar across the top of a green frame; weekends are dithered light yellow, a double hairline parts the weeks. Drawn upright and turned by `ROTATION` in render.py for the panel.
 
 <img src="docs/panel.jpg" width="320" alt="The panel in its packaging foam, showing the demo calendars, with the Raspberry Pi Zero 2 W beside it">
 

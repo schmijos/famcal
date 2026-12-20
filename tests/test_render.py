@@ -83,7 +83,7 @@ def test_today_heading_is_the_red_selection_bar_and_no_other_day_is_red():
     assert PALETTE["red"] not in colours_in(image, (other_left, TITLE_HEIGHT + 1, other_right, HEADER_BOTTOM))
 
 
-def test_weekend_days_are_dithered_light_green_and_weekdays_stay_white():
+def test_weekend_days_are_dithered_light_yellow_and_weekdays_stay_white():
     plan = layout(WEDNESDAY, [])
     image = render_upright(WEDNESDAY, [])
 
@@ -91,10 +91,10 @@ def test_weekend_days_are_dithered_light_green_and_weekdays_stay_white():
     for weekend in (saturday, sunday):
         x = middle_of_column(plan, weekend)
         patch = image.crop((x - 10, plan.y(8.2), x + 10, plan.y(8.8)))
-        green = {colour: count for count, colour in patch.getcolors()}.get(PALETTE["green"], 0)
-        assert 0.15 < green / (patch.width * patch.height) < 0.35
+        yellow = {colour: count for count, colour in patch.getcolors()}.get(PALETTE["yellow"], 0)
+        assert 0.15 < yellow / (patch.width * patch.height) < 0.35
     x = middle_of_column(plan, monday)
-    assert PALETTE["green"] not in colours_in(image, (x - 10, plan.y(8.2), x + 10, plan.y(8.8)))
+    assert PALETTE["yellow"] not in colours_in(image, (x - 10, plan.y(8.2), x + 10, plan.y(8.8)))
 
 
 def test_appointment_spans_from_its_start_to_its_end():
@@ -204,7 +204,7 @@ def test_appointment_past_midnight_continues_the_next_morning():
     assert plan.first_hour == 0
 
 
-def test_all_day_event_is_a_yellow_line_on_top_and_frames_its_day_in_yellow_whatever_its_calendar():
+def test_all_day_event_is_a_green_line_on_top_and_frames_its_day_in_green_whatever_its_calendar():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "blue")
 
     plan = layout(WEDNESDAY, [rubbish])
@@ -213,13 +213,13 @@ def test_all_day_event_is_a_yellow_line_on_top_and_frames_its_day_in_yellow_what
     left, right = plan.inner(1)
     top = plan.lane_top(0)
     assert colours_in(image, (left + 3, top + 2, right - 3, top + 10)) == {
-        PALETTE["yellow"],
-        PALETTE["black"],
+        PALETTE["green"],
+        PALETTE["white"],
     }
-    assert image.getpixel((left, plan.y(12))) == PALETTE["yellow"]
-    assert image.getpixel((right, plan.y(12))) == PALETTE["yellow"]
+    assert image.getpixel((left, plan.y(12))) == PALETTE["green"]
+    assert image.getpixel((right, plan.y(12))) == PALETTE["green"]
     assert PALETTE["blue"] not in colours_in(image, (0, 0, 800, 480))
-    assert PALETTE["yellow"] not in colours_in(image, column_body(plan, 2))
+    assert PALETTE["green"] not in colours_in(image, column_body(plan, 2))
 
 
 def test_all_day_line_is_square_with_a_black_edge_and_spans_its_frame_from_side_to_side():
@@ -231,8 +231,8 @@ def test_all_day_line_is_square_with_a_black_edge_and_spans_its_frame_from_side_
     left, right = plan.inner(1)
     top = plan.lane_top(0)
     assert image.getpixel((left, top)) == PALETTE["black"]
-    assert image.getpixel((left + 1, top + 1)) == PALETTE["yellow"]
-    assert image.getpixel((right - 1, top + 1)) == PALETTE["yellow"]
+    assert image.getpixel((left + 1, top + 1)) == PALETTE["green"]
+    assert image.getpixel((right - 1, top + 1)) == PALETTE["green"]
 
 
 def test_multi_day_event_frames_its_days_as_one():
@@ -242,10 +242,10 @@ def test_multi_day_event_frames_its_days_as_one():
     image = render_upright(WEDNESDAY, [holidays])
 
     thursday, friday, saturday = 1, 2, 3
-    assert image.getpixel((plan.inner(thursday)[0], plan.y(12))) == PALETTE["yellow"]
-    assert image.getpixel((plan.inner(thursday)[1], plan.y(12))) != PALETTE["yellow"]
-    assert image.getpixel((plan.inner(saturday)[1], plan.y(12))) == PALETTE["yellow"]
-    assert image.getpixel((plan.x(friday), 479)) == PALETTE["yellow"]
+    assert image.getpixel((plan.inner(thursday)[0], plan.y(12))) == PALETTE["green"]
+    assert image.getpixel((plan.inner(thursday)[1], plan.y(12))) != PALETTE["green"]
+    assert image.getpixel((plan.inner(saturday)[1], plan.y(12))) == PALETTE["green"]
+    assert image.getpixel((plan.x(friday), 479)) == PALETTE["green"]
 
 
 def test_two_all_day_events_on_one_day_nest_their_frames_into_a_thicker_one():
@@ -257,7 +257,7 @@ def test_two_all_day_events_on_one_day_nest_their_frames_into_a_thicker_one():
 
     left = plan.inner(1)[0]
     ring = [image.getpixel((left + dx, plan.y(12.5))) for dx in range(2 * FRAME + 1)]
-    assert ring == [PALETTE["yellow"]] * (2 * FRAME) + [PALETTE["white"]]
+    assert ring == [PALETTE["green"]] * (2 * FRAME) + [PALETTE["white"]]
     assert plan.lanes == 2
 
 
