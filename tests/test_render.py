@@ -63,6 +63,32 @@ def test_three_weeks_side_by_side_and_today_has_a_red_frame():
     assert PALETTE["red"] not in colours_in(image, cell_box(9))
 
 
+def test_weeks_are_parted_by_a_double_hairline_even_on_the_weekend_and_beside_today():
+    next_wednesday = date(2026, 12, 23)
+    image = render_portrait(next_wednesday, [])
+
+    for week in (1, 2):
+        x = cell_box(week * 7)[0]
+        for weekday in (2, 5):
+            _, y0, _, y1 = cell_box(week * 7 + weekday)
+            middle = (y0 + y1) // 2
+            assert [image.getpixel((x + dx, middle)) for dx in range(3)] == [
+                PALETTE["black"],
+                PALETTE["white"],
+                PALETTE["black"],
+            ]
+
+
+def test_days_part_with_a_dashed_rule_lighter_than_the_week_lines():
+    image = render_portrait(WEDNESDAY, [])
+
+    x0, y0, x1, _ = cell_box(8)
+    rule = [image.getpixel((x, y0)) for x in range(x0 + 4, x1 - 4)]
+    black = rule.count(PALETTE["black"])
+    assert 0.5 < black / len(rule) < 0.7
+    assert PALETTE["white"] in rule
+
+
 def test_weekend_is_dithered_light_red_and_weekdays_stay_white():
     image = render_portrait(WEDNESDAY, [])
 

@@ -38,8 +38,10 @@ WEEK_HEADER = 20
 GRID_TOP = TITLE_HEIGHT + WEEK_HEADER
 DAY_HEADER = 18
 INSET = 6
-JOIN_LEFT = 1
+COLUMN_RULE = 3  # line, gap, line at each week's left edge
+JOIN_LEFT = COLUMN_RULE
 TODAY_FRAME = 2
+DAY_RULE = (5, 3)  # dashes of 3 pixels, gaps of 2
 SIZE, STEP = 11, 14
 RADIUS = 3
 # Light chips get a black edge so they hold on a light background.
@@ -112,11 +114,18 @@ def render_portrait(today: date, events: list) -> Image.Image:
     draw.line((0, GRID_TOP, width, GRID_TOP), fill=BLACK)
     for week in range(1, WEEKS):
         x = cell_box(week * 7)[0]
+        draw.line((x + 1, TITLE_HEIGHT, x + 1, height), fill=WHITE)
         draw.line((x, TITLE_HEIGHT, x, height), fill=BLACK)
+        draw.line((x + 2, TITLE_HEIGHT, x + 2, height), fill=BLACK)
     index = (today - start).days
     x0, y0, x1, y1 = cell_box(index)
-    draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y1 - 1), outline=RED, width=TODAY_FRAME)
+    draw.rectangle((_inner_left(x0), y0 + 1, x1 - 1, y1 - 1), outline=RED, width=TODAY_FRAME)
     return image
+
+
+def _inner_left(x0: int) -> int:
+    """First pixel right of the column's left edge: the screen edge, or a double hairline."""
+    return x0 + 1 if x0 == 0 else x0 + COLUMN_RULE
 
 
 def _week_title(monday: date) -> str:
@@ -219,14 +228,18 @@ def _day_header(image, draw, box, day, is_today):
     if day.weekday() >= 5:
         # Every fourth pixel red: a light pink the panel can show.
         image.paste(_dither(x1 - x0, y1 - y0), (x0, y0))
-    draw.line((x0, y0, x1, y0), fill=BLACK)
+    if day.weekday() > 0:
+        # Days part with a broken rule, so the solid week columns stand out.
+        for x in range(x0, x1 + 1):
+            if (x - x0) % DAY_RULE[0] < DAY_RULE[1]:
+                draw.point((x, y0), fill=BLACK)
     weekday = WEEKDAYS[day.weekday()]
     label = f"{weekday} {day.day}" if day.day != 1 else f"{weekday} 1. {MONTHS[day.month - 1]}"
     heading = _font(SIZE, bold=True)
     baseline = y0 + 1 + _centred(DAY_HEADER)
     if is_today:
         # The iPod's selection bar, in red.
-        draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + DAY_HEADER), fill=RED)
+        draw.rectangle((_inner_left(x0), y0 + 1, x1 - 1, y0 + DAY_HEADER), fill=RED)
         draw.text((x0 + INSET, baseline), label, font=heading, fill=WHITE, anchor="ls")
         draw.text((x1 - INSET, baseline), ">", font=heading, fill=WHITE, anchor="rs")
     else:
