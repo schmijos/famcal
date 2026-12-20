@@ -1,9 +1,9 @@
 [Unit]
-Description=Check the family calendar every 10 minutes and right after boot
+Description=Check the family calendar every hour and right after boot
 
 [Timer]
 OnBootSec=1min
-OnCalendar=*:0/10
+OnCalendar=hourly
 
 [Install]
 WantedBy=timers.target
