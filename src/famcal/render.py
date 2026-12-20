@@ -23,7 +23,7 @@ PALETTE = {
     "yellow": (255, 255, 0),
     "orange": (255, 128, 0),
 }
-BLACK, WHITE, RED = PALETTE["black"], PALETTE["white"], PALETTE["red"]
+BLACK, WHITE, RED, GREEN = PALETTE["black"], PALETTE["white"], PALETTE["red"], PALETTE["green"]
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
@@ -43,7 +43,9 @@ SIZE, STEP = 11, 14  # type size, height of an all-day line
 LINE = 12  # line height inside an appointment
 RADIUS = 3
 HOUR_RULE = (5, 3)  # dashes of 3 pixels, gaps of 2
-EARLIEST, LATEST = 7, 20  # hours always shown; earlier or later appointments widen them
+EARLIEST, LATEST = 7, 20  # hours worth showing when there is room; appointments outside widen them
+ROWS_PER_HOUR = 3  # hours shown are cut to what leaves an hour-long appointment this many lines
+ALL_DAY = "yellow"  # every all-day event, whatever its calendar
 # Light inks get black text and a black edge so they hold on a light background.
 LIGHT = {"yellow"}
 
@@ -155,12 +157,30 @@ def layout(today: date, events: list[Event]) -> Layout:
     long = [e for e in events if _long(e) and e.first_day <= days[-1] and e.last_day >= today]
     bands = _lanes(long, today)
     segments = _segments([e for e in events if not _long(e)], days)
-    first_hour = min([EARLIEST] + [floor(block.start) for block in segments])
-    last_hour = max([LATEST] + [ceil(block.end) for block in segments])
-    plain = Layout(today, tuple(bands), tuple(segments), first_hour, last_hour)
+    plain = Layout(today, tuple(bands), tuple(segments), EARLIEST, LATEST)
+    first_hour, last_hour = _hours_shown(segments, (plain.time_bottom - plain.time_top) // _hour_height())
     # A short appointment is drawn one line high at least, so it shares the width with what it then touches.
     shortest = (LINE + 1) * (last_hour - first_hour) / (plain.time_bottom - plain.time_top)
     return Layout(today, tuple(bands), tuple(_slots(segments, shortest)), first_hour, last_hour)
+
+
+def _hour_height() -> int:
+    """Pixels an hour needs so an hour-long appointment gets ROWS_PER_HOUR lines; see _rows."""
+    return 5 + _cap() + (ROWS_PER_HOUR - 1) * LINE
+
+
+def _hours_shown(segments: list[Block], fit: int) -> tuple[int, int]:
+    """All appointments, padded around their middle to `fit` hours, but not beyond EARLIEST to LATEST."""
+    middle = (EARLIEST + LATEST) // 2
+    first = min((floor(block.start) for block in segments), default=middle)
+    last = max((ceil(block.end) for block in segments), default=middle)
+    if last - first >= fit:
+        return first, last
+    low, high = min(EARLIEST, first), max(LATEST, last)
+    if high - low <= fit:
+        return low, high
+    start = max(low, min(round((first + last - fit) / 2), high - fit))
+    return start, start + fit
 
 
 def _long(event: Event) -> bool:
@@ -245,7 +265,7 @@ def render_upright(today: date, events: list[Event]) -> Image.Image:
     for column, day in enumerate(plan.days):
         left, right = plan.inner(column)
         if day.weekday() >= 5:
-            # Every fourth pixel red: a light pink the panel can show.
+            # Every fourth pixel green: a light green the panel can show.
             image.paste(_dither(right - left + 1, height - TITLE_HEIGHT - 1), (left, TITLE_HEIGHT + 1))
     left, right = plan.inner(0)
     # The iPod's selection bar, in red: today is always the first day.
@@ -320,33 +340,43 @@ def _frame(draw, plan: Layout, band: Band) -> None:
     left = plan.inner(band.first)[0] + inset
     right = plan.inner(band.last)[1] - inset
     box = (left, TITLE_HEIGHT + 1 + inset, right, CANVAS[1] - 1 - inset)
-    draw.rectangle(box, outline=PALETTE[band.event.color], width=FRAME)
+    draw.rectangle(box, outline=PALETTE[ALL_DAY], width=FRAME)
 
 
 def _all_day_line(draw, where, band: Band) -> None:
     left, top, right = where
-    ink, edge = _inks(band.event.color)
+    ink, edge = _inks(ALL_DAY)
     bold = _font(SIZE, bold=True)
-    draw.rectangle((left, top, right, top + STEP - 2), fill=PALETTE[band.event.color], outline=edge)
+    draw.rectangle((left, top, right, top + STEP - 2), fill=PALETTE[ALL_DAY], outline=edge)
     label = _fit(band.label, bold, right - left - 2 * FRAME - 4)
     draw.text((left + FRAME + 2, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
 
 
+def _rows(box) -> int:
+    """Lines of text that fit an appointment's box."""
+    _, y0, _, y1 = box
+    return max(1, (y1 - y0 - 4 - _cap()) // LINE + 1)
+
+
 def _appointment(draw, box, block: Block, day: date) -> None:
-    x0, y0, x1, y1 = box
+    x0, y0, x1, _ = box
     ink, edge = _inks(block.event.color)
     draw.rounded_rectangle(box, RADIUS, fill=PALETTE[block.event.color], outline=edge)
     regular, bold = _font(SIZE), _font(SIZE, bold=True)
     width = x1 - x0 - 4
     baseline = y0 + 2 + _cap()
-    rows = (y1 - baseline - 2) // LINE + 1
-    if rows <= 1:
-        draw.text((x0 + 2, baseline), _fit(block.event.title, bold, width), font=bold, fill=ink, anchor="ls")
-        return
-    first = f"{block.event.start:%H:%M}" if block.event.start.date() == day else "…"
-    draw.text((x0 + 2, baseline), _fit(first, bold, width), font=bold, fill=ink, anchor="ls")
-    for row, text in enumerate(_wrap(block.event.title, regular, width, rows - 1), start=1):
-        draw.text((x0 + 2, baseline + row * LINE), text, font=regular, fill=ink, anchor="ls")
+    time = f"{block.event.start:%H:%M}" if block.event.start.date() == day else "…"
+    draw.text((x0 + 2, baseline), time, font=bold, fill=ink, anchor="ls")
+    indent = bold.getlength(time) + regular.getlength(" ")
+    lines = _wrap(block.event.title, regular, width, _rows(box), indent)
+    for row, text in enumerate(lines):
+        draw.text(
+            (x0 + 2 + (indent if row == 0 else 0), baseline + row * LINE),
+            text,
+            font=regular,
+            fill=ink,
+            anchor="ls",
+        )
 
 
 def _inks(color: str):
@@ -361,21 +391,27 @@ def _dither(width: int, height: int) -> Image.Image:
     pixels = tile.load()
     for y in range(0, height, 2):
         for x in range(y // 2 % 2, width, 2):
-            pixels[x, y] = RED
+            pixels[x, y] = GREEN
     return tile
 
 
-def _wrap(text: str, font, width: float, rows: int) -> list[str]:
-    """Breaks at spaces; a word wider than a line and the last row end in … when text is left."""
+def _wrap(text: str, font, width: float, rows: int, indent: float = 0) -> list[str]:
+    """Breaks at spaces, the first line shortened by `indent`; a word wider than a line and the last row end in …
+    when text is left. A first word too wide beside the indent starts on the next row, if there is one."""
     words = text.split()
     lines: list[str] = []
     while words and len(lines) < rows:
-        line = _fit(words.pop(0), font, width)
-        while words and font.getlength(f"{line} {words[0]}") <= width:
+        room = width - (indent if not lines else 0)
+        if not lines and indent and rows > 1 and font.getlength(words[0]) > room:
+            lines.append("")
+            continue
+        line = _fit(words.pop(0), font, room)
+        while words and font.getlength(f"{line} {words[0]}") <= room:
             line = f"{line} {words.pop(0)}"
         lines.append(line)
     if words and lines:
-        lines[-1] = _fit(f"{lines[-1]} {' '.join(words)}", font, width)
+        room = width - (indent if len(lines) == 1 else 0)
+        lines[-1] = _fit(f"{lines[-1]} {' '.join(words)}".strip(), font, room)
     return lines
 
 

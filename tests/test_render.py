@@ -8,6 +8,7 @@ from famcal.render import (
     PALETTE,
     TITLE_HEIGHT,
     _font,
+    _rows,
     _wrap,
     layout,
     render,
@@ -63,13 +64,13 @@ def test_only_the_panel_inks_are_used_so_nothing_gets_dithered_by_the_driver():
 
 def test_the_week_starts_today_and_runs_seven_days():
     a_week_later = WEDNESDAY + timedelta(days=7)
-    events = [timed("Zu spät", a_week_later, (10, 0), (11, 0), "green")]
+    events = [timed("Zu spät", a_week_later, (10, 0), (11, 0), "blue")]
 
     plan = layout(WEDNESDAY, events)
     image = render_upright(WEDNESDAY, events)
 
     assert plan.days[0] == WEDNESDAY and plan.days[-1] == date(2026, 12, 22)
-    assert PALETTE["green"] not in colours_in(image, (0, 0, 800, 480))
+    assert PALETTE["blue"] not in colours_in(image, (0, 0, 800, 480))
 
 
 def test_today_heading_is_the_red_selection_bar_and_no_other_day_is_red():
@@ -82,7 +83,7 @@ def test_today_heading_is_the_red_selection_bar_and_no_other_day_is_red():
     assert PALETTE["red"] not in colours_in(image, (other_left, TITLE_HEIGHT + 1, other_right, HEADER_BOTTOM))
 
 
-def test_weekend_days_are_dithered_light_red_and_weekdays_stay_white():
+def test_weekend_days_are_dithered_light_green_and_weekdays_stay_white():
     plan = layout(WEDNESDAY, [])
     image = render_upright(WEDNESDAY, [])
 
@@ -90,10 +91,10 @@ def test_weekend_days_are_dithered_light_red_and_weekdays_stay_white():
     for weekend in (saturday, sunday):
         x = middle_of_column(plan, weekend)
         patch = image.crop((x - 10, plan.y(8.2), x + 10, plan.y(8.8)))
-        red = {colour: count for count, colour in patch.getcolors()}.get(PALETTE["red"], 0)
-        assert 0.15 < red / (patch.width * patch.height) < 0.35
+        green = {colour: count for count, colour in patch.getcolors()}.get(PALETTE["green"], 0)
+        assert 0.15 < green / (patch.width * patch.height) < 0.35
     x = middle_of_column(plan, monday)
-    assert PALETTE["red"] not in colours_in(image, (x - 10, plan.y(8.2), x + 10, plan.y(8.8)))
+    assert PALETTE["green"] not in colours_in(image, (x - 10, plan.y(8.2), x + 10, plan.y(8.8)))
 
 
 def test_appointment_spans_from_its_start_to_its_end():
@@ -155,14 +156,41 @@ def test_back_to_back_appointments_each_keep_the_full_width():
     assert image.getpixel((left + 2, plan.y(10.5))) == PALETTE["green"]
 
 
+def test_an_hour_is_tall_enough_for_three_lines_when_the_appointments_allow():
+    retro = timed("Retro", THURSDAY, (14, 0), (15, 0), "green")
+
+    plan = layout(WEDNESDAY, [retro])
+
+    assert _rows(plan.block_box(plan.blocks[0])) == 3
+    assert 7 <= plan.first_hour <= 14 and 15 <= plan.last_hour <= 20
+
+
+def test_hours_shown_cover_the_appointments_of_the_week():
+    breakfast = timed("Zmorge", THURSDAY, (7, 0), (8, 0), "green")
+    dinner = timed("Znacht", THURSDAY, (17, 0), (18, 0), "green")
+
+    plan = layout(WEDNESDAY, [breakfast, dinner])
+
+    assert (plan.first_hour, plan.last_hour) == (7, 18)
+
+
 def test_hours_widen_for_an_early_or_a_late_appointment():
-    plain = layout(WEDNESDAY, [timed("Retro", THURSDAY, (14, 0), (15, 0), "green")])
     early = layout(WEDNESDAY, [timed("Flug", THURSDAY, (5, 30), (6, 30), "green")])
     late = layout(WEDNESDAY, [timed("Konzert", THURSDAY, (21, 0), (23, 30), "green")])
 
-    assert (plain.first_hour, plain.last_hour) == (7, 20)
     assert early.first_hour == 5
     assert late.last_hour == 24
+
+
+def test_title_starts_beside_the_time():
+    swimming = timed("Schwimmen", THURSDAY, (16, 0), (17, 30), "blue")
+
+    plan = layout(WEDNESDAY, [swimming])
+    image = render_upright(WEDNESDAY, [swimming])
+
+    x0, y0, x1, _ = plan.block_box(plan.blocks[0])
+    beside_the_time = (x0 + 2 + round(_font(11, bold=True).getlength("16:00 ")), y0 + 2, x1 - 1, y0 + 11)
+    assert PALETTE["white"] in colours_in(image, beside_the_time)
 
 
 def test_appointment_past_midnight_continues_the_next_morning():
@@ -176,7 +204,25 @@ def test_appointment_past_midnight_continues_the_next_morning():
     assert plan.first_hour == 0
 
 
-def test_all_day_event_is_a_thin_line_on_top_and_frames_its_day():
+def test_all_day_event_is_a_yellow_line_on_top_and_frames_its_day_in_yellow_whatever_its_calendar():
+    rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "blue")
+
+    plan = layout(WEDNESDAY, [rubbish])
+    image = render_upright(WEDNESDAY, [rubbish])
+
+    left, right = plan.inner(1)
+    top = plan.lane_top(0)
+    assert colours_in(image, (left + 3, top + 2, right - 3, top + 10)) == {
+        PALETTE["yellow"],
+        PALETTE["black"],
+    }
+    assert image.getpixel((left, plan.y(12))) == PALETTE["yellow"]
+    assert image.getpixel((right, plan.y(12))) == PALETTE["yellow"]
+    assert PALETTE["blue"] not in colours_in(image, (0, 0, 800, 480))
+    assert PALETTE["yellow"] not in colours_in(image, column_body(plan, 2))
+
+
+def test_all_day_line_is_square_with_a_black_edge_and_spans_its_frame_from_side_to_side():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
 
     plan = layout(WEDNESDAY, [rubbish])
@@ -184,22 +230,9 @@ def test_all_day_event_is_a_thin_line_on_top_and_frames_its_day():
 
     left, right = plan.inner(1)
     top = plan.lane_top(0)
-    assert PALETTE["green"] in colours_in(image, (left + 3, top + 2, right - 3, top + 10))
-    assert image.getpixel((left, plan.y(12))) == PALETTE["green"]
-    assert image.getpixel((right, plan.y(12))) == PALETTE["green"]
-    assert PALETTE["green"] not in colours_in(image, column_body(plan, 2))
-
-
-def test_all_day_line_is_square_and_spans_its_frame_from_side_to_side():
-    rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
-
-    plan = layout(WEDNESDAY, [rubbish])
-    image = render_upright(WEDNESDAY, [rubbish])
-
-    left, right = plan.inner(1)
-    top = plan.lane_top(0)
-    assert image.getpixel((left + FRAME, top)) == PALETTE["green"]
-    assert image.getpixel((right - FRAME, top)) == PALETTE["green"]
+    assert image.getpixel((left, top)) == PALETTE["black"]
+    assert image.getpixel((left + 1, top + 1)) == PALETTE["yellow"]
+    assert image.getpixel((right - 1, top + 1)) == PALETTE["yellow"]
 
 
 def test_multi_day_event_frames_its_days_as_one():
@@ -209,13 +242,13 @@ def test_multi_day_event_frames_its_days_as_one():
     image = render_upright(WEDNESDAY, [holidays])
 
     thursday, friday, saturday = 1, 2, 3
-    assert image.getpixel((plan.inner(thursday)[0], plan.y(12))) == PALETTE["blue"]
-    assert image.getpixel((plan.inner(thursday)[1], plan.y(12))) != PALETTE["blue"]
-    assert image.getpixel((plan.inner(saturday)[1], plan.y(12))) == PALETTE["blue"]
-    assert image.getpixel((plan.x(friday), 479)) == PALETTE["blue"]
+    assert image.getpixel((plan.inner(thursday)[0], plan.y(12))) == PALETTE["yellow"]
+    assert image.getpixel((plan.inner(thursday)[1], plan.y(12))) != PALETTE["yellow"]
+    assert image.getpixel((plan.inner(saturday)[1], plan.y(12))) == PALETTE["yellow"]
+    assert image.getpixel((plan.x(friday), 479)) == PALETTE["yellow"]
 
 
-def test_two_all_day_events_on_one_day_nest_their_frames():
+def test_two_all_day_events_on_one_day_nest_their_frames_into_a_thicker_one():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
     birthday = all_day("Geburtstag Lea", THURSDAY, THURSDAY, "orange")
 
@@ -223,8 +256,8 @@ def test_two_all_day_events_on_one_day_nest_their_frames():
     image = render_upright(WEDNESDAY, [rubbish, birthday])
 
     left = plan.inner(1)[0]
-    outer, inner = image.getpixel((left, plan.y(12))), image.getpixel((left + FRAME, plan.y(12)))
-    assert {outer, inner} == {PALETTE["green"], PALETTE["orange"]}
+    ring = [image.getpixel((left + dx, plan.y(12.5))) for dx in range(2 * FRAME + 1)]
+    assert ring == [PALETTE["yellow"]] * (2 * FRAME) + [PALETTE["white"]]
     assert plan.lanes == 2
 
 
@@ -256,3 +289,11 @@ def test_titles_wrap_at_spaces_and_end_in_an_ellipsis_when_they_run_out_of_lines
     assert _wrap("Velotour mit Ruedi", font, 50, 3) == ["Velotour", "mit Ruedi"]
     assert _wrap("Velotour mit Ruedi und Anna", font, 60, 2)[-1].endswith("…")
     assert _wrap("Bibliotheksrückgabe", font, 60, 2)[0].endswith("…")
+
+
+def test_first_line_leaves_room_for_the_time_and_moves_a_long_first_word_below_it():
+    font = _font(11)
+
+    assert _wrap("Velotour mit Ruedi", font, 80, 3, indent=30) == ["Velotour", "mit Ruedi"]
+    assert _wrap("Bibliotheksrückgabe", font, 110, 2, indent=30) == ["", "Bibliotheksrückgabe"]
+    assert _wrap("Bibliotheksrückgabe", font, 110, 1, indent=30)[0].endswith("…")
