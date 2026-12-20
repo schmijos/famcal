@@ -5,6 +5,8 @@ Portrait, three weeks as columns of days, in the look of the first iPod (Arial 1
 today as a red selection bar); past days keep only their date, weekends are dithered
 light red, today has a red frame. Drawn upright and turned by `ROTATION` in render.py for the panel.
 
+<img src="docs/panel.jpg" width="320" alt="The panel showing the demo calendars, photographed by the dev loop camera">
+
 Calendars come from each Google calendar's *secret address in iCal format*, so no OAuth is involved.
 
 ## Local
