@@ -2,10 +2,10 @@
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
 Landscape, seven days from today as columns with hours down the side, in the look of the first iPod
-(Arial 11 px, title bar, thin rules, today as a red selection bar). Appointments are coloured blocks from start
+(Arial 11 px, title bar, thin rules, today as a red selection bar between two arrows). Appointments are coloured blocks from start
 to end, time and title on the first line, and share the width where they overlap. The hours shown are the
 week's appointments, padded within 7–20 as far as an hour still holds three lines. All-day events are a green
-bar across the top of a green frame; weekends are dithered light yellow, a double hairline parts the weeks.
+bar on top and tint their day light green; weekends are dithered light yellow, a double hairline parts the weeks.
 Drawn upright and turned by `ROTATION` in render.py for the panel.
 
 <img src="docs/panel.jpg" width="480" alt="The panel showing a week of the demo calendars, with its ribbon cable and driver board">
@@ -24,11 +24,10 @@ Calendars come from each Google calendar's *secret address in iCal format*, so n
 
 ## Setup
 
-You can try it without any hardware first:
+This gets the calendar onto your panel. You can try it without any hardware first:
 
 ```sh
 bin/setup    # Python env via uv, Arial from Microsoft's corefonts, an SSH key for the Pi
-bin/check    # ruff and the tests
 bin/run      # renders tmp/famcal.png
 ```
 
@@ -51,16 +50,21 @@ For the panel:
 8. Run `bin/dev install`. A timer on the Pi now checks the calendars every hour from 06:00 to 23:00 and once after
    boot. The panel only refreshes if the picture changed. `bin/dev status` shows the last run.
 
-## Development
+## Development setup
+
+This is only for changing the code. It needs the setup above, a working panel and a USB webcam pointed at the
+panel. That way I see the real colours without walking over to it.
 
 ![Google Calendar feeds the Pi hourly; the Pi drives the panel; bin/dev pushes code and the USB camera looks at the panel](docs/overview.png)
 
-I develop with a USB webcam pointed at the panel. That way I see the real colours without walking over to it.
+1. Run `bin/check` for ruff and the tests.
+2. Run `bin/run` and look at `tmp/famcal.png`. It's quicker than the panel.
+3. Run `bin/dev calibrate`. It shows ArUco markers on the panel and learns how to straighten the camera picture.
+   Run it again whenever the camera or the panel moves.
+4. Run `bin/dev loop`. It pushes the code, renders on the Pi, refreshes the panel and prints the path of a
+   straightened 800×480 photo of it.
 
-`bin/dev calibrate` shows ArUco markers on the panel and learns how to straighten the camera picture. Run it again
-whenever the camera or the panel moves. After that `bin/dev loop` pushes the code, renders on the Pi, refreshes the
-panel and prints the path of a straightened 800×480 photo. `bin/dev cameras` lists the cameras and
-`FAMCAL_CAMERA=/dev/videoN` picks another one.
+`bin/dev cameras` lists the cameras and `FAMCAL_CAMERA=/dev/videoN` picks another one.
 
 `bin/dev` needs the LAN and `/dev/video*`. Claude Code's sandbox blocks both, so I excluded it:
 `/sandbox exclude /path/to/famcal/bin/dev *`.
