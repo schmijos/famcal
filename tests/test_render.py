@@ -219,7 +219,8 @@ def test_all_day_event_is_a_green_line_on_top_and_tints_its_day_light_green_what
     left, right = plan.inner(1)
     top = plan.lane_top(0)
     assert colours_in(image, (left + 3, top + 2, right - 3, top + 10)) == {PALETTE["green"], PALETTE["white"]}
-    assert 0.15 < tint_ratio(image, plan, 1, "green") < 0.35
+    assert 0.08 < tint_ratio(image, plan, 1, "green") < 0.18
+    assert PALETTE["green"] not in colours_in(image, (left, TITLE_HEIGHT + 1, right + 1, HEADER_BOTTOM))
     assert tint_ratio(image, plan, 2, "green") == 0
     assert PALETTE["blue"] not in colours_in(image, (0, 0, 800, 480))
 
@@ -245,7 +246,7 @@ def test_multi_day_event_tints_all_its_days_and_a_weekend_day_turns_green():
 
     wednesday, thursday, friday, saturday, sunday = 0, 1, 2, 3, 4
     for day in (thursday, friday, saturday):
-        assert 0.15 < tint_ratio(image, plan, day, "green") < 0.35
+        assert 0.08 < tint_ratio(image, plan, day, "green") < 0.18
     assert tint_ratio(image, plan, saturday, "yellow") == 0
     assert tint_ratio(image, plan, wednesday, "green") == 0
     assert tint_ratio(image, plan, sunday, "green") == 0

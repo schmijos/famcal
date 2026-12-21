@@ -46,6 +46,8 @@ HOUR_RULE = (5, 3)  # dashes of 3 pixels, gaps of 2
 EARLIEST, LATEST = 7, 20  # hours worth showing when there is room; appointments outside widen them
 ROWS_PER_HOUR = 3  # hours shown are cut to what leaves an hour-long appointment this many lines
 ALL_DAY = "green"  # every all-day event, whatever its calendar
+# Light tints the panel can show: one pixel in this many takes the ink, the rest stays white.
+TINTS = {"yellow": 4, "green": 8}
 # Light inks get black text and a black edge so they hold on a light background.
 LIGHT = {"yellow"}
 
@@ -71,7 +73,7 @@ def _centred(height: int) -> int:
 
 @dataclass(frozen=True)
 class Band:
-    """An all-day event, or one lasting a day or longer: a line on top and a frame around its days."""
+    """An all-day event, or one lasting a day or longer: a line on top and a tint over its days."""
 
     event: Event
     lane: int
@@ -262,10 +264,14 @@ def render_upright(today: date, events: list[Event]) -> Image.Image:
 
     for column, day in enumerate(plan.days):
         left, right = plan.inner(column)
-        # Every fourth pixel in colour: a light tint the panel can show.
-        tint = ALL_DAY if plan.all_day(column) else "yellow" if day.weekday() >= 5 else None
-        if tint:
-            image.paste(_dither(right - left + 1, height - TITLE_HEIGHT - 1, tint), (left, TITLE_HEIGHT + 1))
+        weekend = "yellow" if day.weekday() >= 5 else None
+        body = ALL_DAY if plan.all_day(column) else weekend
+        if weekend:
+            image.paste(_dither(right - left + 1, DAY_HEADER - 1, weekend), (left, TITLE_HEIGHT + 1))
+        if body:
+            image.paste(
+                _dither(right - left + 1, height - HEADER_BOTTOM - 1, body), (left, HEADER_BOTTOM + 1)
+            )
     left, right = plan.inner(0)
     # The iPod's selection bar, in red: today is always the first day.
     draw.rectangle((left, TITLE_HEIGHT + 1, right, HEADER_BOTTOM - 1), fill=RED)
@@ -331,7 +337,7 @@ def _day_header(draw, plan: Layout, column: int, day: date) -> None:
             back = point + side * ARROW
             draw.polygon([(back, top), (point, top + height // 2), (back, top + height)], fill=WHITE)
         return
-    if plan.all_day(column) or day.weekday() >= 5:
+    if day.weekday() >= 5:
         draw.rectangle(
             (centre - half - 3, TITLE_HEIGHT + 2, centre + half + 2, HEADER_BOTTOM - 2), fill=WHITE
         )
@@ -384,8 +390,9 @@ def _inks(color: str):
 def _dither(width: int, height: int, tint: str) -> Image.Image:
     tile = Image.new("RGB", (width, height), WHITE)
     pixels = tile.load()
+    step = TINTS[tint] // 2
     for y in range(0, height, 2):
-        for x in range(y // 2 % 2, width, 2):
+        for x in range(y // 2 % 2 * step // 2, width, step):
             pixels[x, y] = PALETTE[tint]
     return tile
 
