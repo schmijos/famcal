@@ -1,5 +1,4 @@
 from datetime import date, datetime, timedelta
-from itertools import pairwise
 from zoneinfo import ZoneInfo
 
 from famcal.agenda import Event
@@ -73,14 +72,66 @@ def test_the_week_starts_today_and_runs_seven_days():
     assert PALETTE["blue"] not in colours_in(image, (0, 0, 800, 480))
 
 
-def test_today_heading_is_the_red_selection_bar_and_no_other_day_is_red():
+def test_today_is_framed_by_a_double_hairline_from_the_top_to_the_bottom_edge():
     plan = layout(WEDNESDAY, [])
     image = render_upright(WEDNESDAY, [])
 
-    right = plan.inner(0)[1]
-    assert image.getpixel((right - 1, TITLE_HEIGHT + 4)) == PALETTE["red"]
-    other_left, other_right = plan.inner(1)
-    assert PALETTE["red"] not in colours_in(image, (other_left, TITLE_HEIGHT + 1, other_right, HEADER_BOTTOM))
+    black, white = PALETTE["black"], PALETTE["white"]
+    x, y = middle_of_column(plan, 0), plan.y(12.5)
+    assert [image.getpixel((x, row)) for row in (0, 1, 2)] == [black, white, black]
+    assert [image.getpixel((x, row)) for row in (479, 478, 477)] == [black, white, black]
+    assert [image.getpixel((plan.x(0) + dx, y)) for dx in range(3)] == [black, white, black]
+    assert [image.getpixel((plan.x(1) - dx, y)) for dx in range(3)] == [black, white, black]
+
+
+def test_no_red_is_left_on_a_plain_week():
+    assert PALETTE["red"] not in colours_in(render_upright(WEDNESDAY, []), (0, 0, 800, 480))
+
+
+def ink_box(image, box):
+    crop = image.crop(box)
+    return crop.point(lambda v: 255 if v == 0 else 0).convert("L").getbbox()
+
+
+def test_today_heading_shows_the_date_big_over_the_title_and_the_heading_row():
+    plan = layout(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
+
+    left, right = plan.content(0)
+    _, top, _, bottom = ink_box(image, (left, 4, right + 1, HEADER_BOTTOM))
+    assert bottom - top >= 20
+
+
+def test_month_title_is_centred_over_the_days_after_today():
+    plan = layout(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
+
+    left = plan.x(1) + 1
+    ink = ink_box(image, (left, 0, 800, TITLE_HEIGHT - 5))
+    assert abs(ink[0] - (800 - left - ink[2])) <= 2
+
+
+def test_all_day_line_running_on_from_today_breaks_at_the_frame():
+    holidays = all_day("Skiferien", WEDNESDAY, date(2026, 12, 18), "green")
+
+    plan = layout(WEDNESDAY, [holidays])
+    image = render_upright(WEDNESDAY, [holidays])
+
+    y = plan.lane_top(0) + 5
+    assert [image.getpixel((plan.x(1) - dx, y)) for dx in range(3)] == [
+        PALETTE["black"],
+        PALETTE["white"],
+        PALETTE["black"],
+    ]
+    assert image.getpixel((plan.inner(1)[0] + 1, y)) == PALETTE["green"]
+
+
+def test_monday_right_after_today_gets_no_extra_hairline_beside_the_frame():
+    sunday = date(2026, 12, 20)
+    plan = layout(sunday, [])
+    image = render_upright(sunday, [])
+
+    assert image.getpixel((plan.x(1) + 2, plan.y(12.5))) == PALETTE["white"]
 
 
 def test_weekend_days_are_dithered_light_yellow_and_weekdays_stay_white():
@@ -273,19 +324,6 @@ def test_day_headings_are_centred_in_their_columns():
     header = image.crop((left, TITLE_HEIGHT + 1, right + 1, HEADER_BOTTOM))
     ink = header.point(lambda v: 255 if v == 0 else 0).convert("L").getbbox()
     assert abs(ink[0] - (header.width - ink[2])) <= 2
-
-
-def test_today_is_pointed_at_by_two_white_arrows_a_gap_away_from_its_heading():
-    plan = layout(WEDNESDAY, [])
-    image = render_upright(WEDNESDAY, [])
-
-    left, right = plan.content(0)
-    row = HEADER_BOTTOM - 1 - (HEADER_BOTTOM - TITLE_HEIGHT) // 2
-    whites = [x for x in range(left, right + 1) if image.getpixel((x, row)) == PALETTE["white"]]
-    centre = (left + right + 1) / 2
-    assert abs((centre - whites[0]) - (whites[-1] - centre)) <= 2
-    gaps = [b - a for a, b in pairwise(whites) if b - a > 1]
-    assert len(gaps) >= 2 and min(gaps[0], gaps[-1]) > 4
 
 
 def test_appointment_lasting_a_day_or_longer_is_shown_like_an_all_day_event():

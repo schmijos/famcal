@@ -2,7 +2,7 @@
 
 Shows the family's Google calendars on a Waveshare 7.3" 7-colour e-paper (F, 800×480) driven by a Raspberry Pi Zero.
 Landscape, seven days from today as columns with hours down the side, in the look of the first iPod
-(Arial 11 px, title bar, thin rules, today as a red selection bar between two arrows). Appointments are coloured blocks from start
+(Arial 11 px, title bar, thin rules, today framed by a double hairline with its date big). Appointments are coloured blocks from start
 to end, time and title on the first line, and share the width where they overlap. The hours shown are the
 week's appointments, padded within 7–20 as far as an hour still holds three lines. All-day events are a green
 bar on top and tint their day light green; weekends are dithered light yellow, a double hairline parts the weeks.

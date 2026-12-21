@@ -23,9 +23,10 @@ PALETTE = {
     "yellow": (255, 255, 0),
     "orange": (255, 128, 0),
 }
-BLACK, WHITE, RED = PALETTE["black"], PALETTE["white"], PALETTE["red"]
+BLACK, WHITE = PALETTE["black"], PALETTE["white"]
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+WEEKDAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 MONTH_NAMES = [
     "Januar", "Februar", "März", "April", "Mai", "Juni",
@@ -33,12 +34,14 @@ MONTH_NAMES = [
 ]  # fmt: skip
 DAYS = 7
 
-# Looks of the first iPod: Arial, a title bar over a double rule, thin rules, an inverted selection.
+# Looks of the first iPod: Arial, a title bar over a double rule, thin rules.
+# Today stands apart from the week: framed by a double hairline from top to bottom, its date big.
 TITLE_HEIGHT = 28
 DAY_HEADER = 18
 HEADER_BOTTOM = TITLE_HEIGHT + DAY_HEADER
 AXIS = 18  # hour labels left of the days
-ARROW = 4  # width of the arrows around today's heading
+FRAME = 2  # the frame's inner hairline lies this far inside its outer one
+DATE_SIZE = 32
 SIZE, STEP = 11, 14  # type size, height of an all-day line
 LINE = 12  # line height inside an appointment
 RADIUS = 3
@@ -115,11 +118,17 @@ class Layout:
         return AXIS + round(column * (CANVAS[0] - AXIS) / DAYS)
 
     def week_break(self, column: int) -> bool:
-        return column > 0 and self.days[column].weekday() == 0
+        """Monday right after today needs none: the frame parts it already."""
+        return column > 1 and self.days[column].weekday() == 0
 
     def inner(self, column: int) -> tuple[int, int]:
+        if column == 0:
+            return self.x(0) + FRAME + 1, self.x(1) - FRAME - 1
         left = self.x(column) + (3 if self.week_break(column) else 1)
         return left, self.x(column + 1) - 1
+
+    def body_bottom(self, column: int) -> int:
+        return CANVAS[1] - (FRAME + 2 if column == 0 else 1)
 
     def all_day(self, column: int) -> bool:
         return any(band.first <= column <= band.last for band in self.bands)
@@ -137,7 +146,7 @@ class Layout:
 
     @property
     def time_bottom(self) -> int:
-        return CANVAS[1] - 2
+        return CANVAS[1] - FRAME - 3
 
     def y(self, hours: float) -> int:
         span = self.last_hour - self.first_hour
@@ -266,30 +275,32 @@ def render_upright(today: date, events: list[Event]) -> Image.Image:
         left, right = plan.inner(column)
         weekend = "yellow" if day.weekday() >= 5 else None
         body = ALL_DAY if plan.all_day(column) else weekend
-        if weekend:
+        if weekend and column:
             image.paste(_dither(right - left + 1, DAY_HEADER - 1, weekend), (left, TITLE_HEIGHT + 1))
         if body:
-            image.paste(
-                _dither(right - left + 1, height - HEADER_BOTTOM - 1, body), (left, HEADER_BOTTOM + 1)
-            )
-    left, right = plan.inner(0)
-    # The iPod's selection bar, in red: today is always the first day.
-    draw.rectangle((left, TITLE_HEIGHT + 1, right, HEADER_BOTTOM - 1), fill=RED)
+            bottom = plan.body_bottom(column)
+            image.paste(_dither(right - left + 1, bottom - HEADER_BOTTOM, body), (left, HEADER_BOTTOM + 1))
 
     _hour_rules(draw, plan)
     _title(draw, plan)
     draw.line((0, HEADER_BOTTOM, width, HEADER_BOTTOM), fill=BLACK)
-    for column in range(DAYS):
+    for column in range(2, DAYS):
         x = plan.x(column)
         draw.line((x, TITLE_HEIGHT, x, height), fill=BLACK)
         if plan.week_break(column):
             draw.line((x + 2, TITLE_HEIGHT, x + 2, height), fill=BLACK)
-    for column, day in enumerate(plan.days):
+    _frame(draw, plan)
+    _today_header(draw, plan)
+    for column, day in enumerate(plan.days[1:], start=1):
         _day_header(draw, plan, column, day)
 
     for band in plan.bands:
-        left, right = plan.inner(band.first)[0], plan.inner(band.last)[1]
-        _all_day_line(draw, (left, plan.lane_top(band.lane), right), band)
+        # A line running on from today breaks at the frame and starts again beside it, labelled once more.
+        for first, last in (
+            [(0, 0), (1, band.last)] if band.first == 0 < band.last else [(band.first, band.last)]
+        ):
+            left, right = plan.inner(first)[0], plan.inner(last)[1]
+            _all_day_line(draw, (left, plan.lane_top(band.lane), right), band)
     for block in plan.blocks:
         _appointment(draw, plan.block_box(block), block, plan.days[block.column])
     return image
@@ -303,10 +314,38 @@ def _title(draw, plan: Layout) -> None:
         title = f"{MONTH_NAMES[first.month - 1]} – {MONTH_NAMES[last.month - 1]} {last.year}"
     else:
         title = f"{MONTH_NAMES[first.month - 1]} {first.year} – {MONTH_NAMES[last.month - 1]} {last.year}"
-    width = CANVAS[0]
-    draw.text((width // 2, TITLE_HEIGHT - 9), title, font=_font(16, bold=True), fill=BLACK, anchor="ms")
-    draw.line((0, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
-    draw.line((0, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
+    left, width = plan.x(1) + 1, CANVAS[0]
+    draw.text(
+        ((left + width) // 2, TITLE_HEIGHT - 9), title, font=_font(16, bold=True), fill=BLACK, anchor="ms"
+    )
+    draw.line((left, TITLE_HEIGHT - 4, width, TITLE_HEIGHT - 4), fill=BLACK)
+    draw.line((left, TITLE_HEIGHT - 2, width, TITLE_HEIGHT - 2), fill=BLACK)
+
+
+def _frame(draw, plan: Layout) -> None:
+    """Two hairlines around today with white between them, so the hour rules don't cross the gap."""
+    outer = (plan.x(0), 0, plan.x(1), CANVAS[1] - 1)
+    draw.rectangle(outer, outline=BLACK)
+    for inset, ink in ((1, WHITE), (FRAME, BLACK)):
+        draw.rectangle((outer[0] + inset, inset, outer[2] - inset, outer[3] - inset), outline=ink)
+
+
+def _today_header(draw, plan: Layout) -> None:
+    """A tear-off calendar's leaf: the date big, weekday and month beside it, capitals flush with its top and foot."""
+    day = plan.today
+    number, weekday, month = str(day.day), WEEKDAY_NAMES[day.weekday()], MONTH_NAMES[day.month - 1]
+    big, bold, regular = _font(DATE_SIZE, bold=True), _font(SIZE, bold=True), _font(SIZE)
+    gap = 5
+    width = big.getlength(number) + gap + max(bold.getlength(weekday), regular.getlength(month))
+    left, right = plan.content(0)
+    x = round((left + right + 1 - width) / 2)
+    tall = -big.getbbox(number, anchor="ls")[1]
+    top = FRAME + 1
+    baseline = top + (HEADER_BOTTOM - top + tall) // 2
+    draw.text((x, baseline), number, font=big, fill=BLACK, anchor="ls")
+    beside = x + round(big.getlength(number)) + gap
+    draw.text((beside, baseline - tall + _cap()), weekday, font=bold, fill=BLACK, anchor="ls")
+    draw.text((beside, baseline), month, font=regular, fill=BLACK, anchor="ls")
 
 
 def _hour_rules(draw, plan: Layout) -> None:
@@ -327,16 +366,6 @@ def _day_header(draw, plan: Layout, column: int, day: date) -> None:
     centre = (left + right + 1) // 2
     baseline = TITLE_HEIGHT + 1 + _centred(DAY_HEADER)
     half = heading.getlength(label) / 2
-    if column == 0:
-        draw.text((centre, baseline), label, font=heading, fill=WHITE, anchor="ms")
-        # Two arrows point at today from both sides, a gap away from the label.
-        tip, height = round(half) + 6, _cap() - 1
-        top = baseline - _cap() + 1
-        for side in (-1, 1):
-            point = centre + side * tip
-            back = point + side * ARROW
-            draw.polygon([(back, top), (point, top + height // 2), (back, top + height)], fill=WHITE)
-        return
     if day.weekday() >= 5:
         draw.rectangle(
             (centre - half - 3, TITLE_HEIGHT + 2, centre + half + 2, HEADER_BOTTOM - 2), fill=WHITE
