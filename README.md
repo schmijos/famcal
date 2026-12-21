@@ -70,3 +70,8 @@ panel. That way I see the real colours without walking over to it.
 `/sandbox exclude /path/to/famcal/bin/dev *`.
 
 The diagram's source is `docs/overview.puml` (`plantuml -tpng docs/overview.puml`).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Arial and the Waveshare driver aren't part of the repository and keep their own
+licenses.

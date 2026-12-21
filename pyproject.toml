@@ -3,6 +3,7 @@ name = "famcal"
 version = "0.1.0"
 description = "Family Google calendar on a 7-colour 7.3 inch e-paper"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
     "icalendar>=6",
     "pillow>=10",
