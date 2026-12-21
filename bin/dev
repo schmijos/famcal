@@ -3,7 +3,8 @@
 # (LAN address, /dev/video), see README.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-pi="${FAMCAL_PI:-pizero@192.168.1.83}"
+pi="${FAMCAL_PI:-$(cat "$root/.dev/pi" 2>/dev/null || true)}"
+[ -n "$pi" ] || { echo "Put user@host of the Pi into .dev/pi (or set FAMCAL_PI)" >&2; exit 1; }
 key="$root/.dev/pi_ed25519"
 calibration="$root/.dev/rectify.json"
 ssh_opts=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
@@ -16,7 +17,7 @@ usage: bin/dev <command>
   ping         check SSH, OS and SPI on the Pi
   setup        install the Pi's packages, Waveshare driver and venv (idempotent)
   push         copy the code (and config.toml if present) to the Pi
-  install      push, then install and start the timer that refreshes the panel (on boot, every 10 min)
+  install      push, then install and start the timer that refreshes the panel (after boot, hourly 06-23)
   status       show the timer and the last runs of the service
   show [args]  render on the Pi and put it on the e-paper (args go to famcal)
   calibrate    show markers on the panel and learn how to straighten the camera picture

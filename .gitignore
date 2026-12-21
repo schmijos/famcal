@@ -2,5 +2,6 @@
 /.venv/
 /tmp/
 /config.toml
+/CLAUDE.local.md
 __pycache__/
 /fonts/arial/

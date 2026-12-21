@@ -12,6 +12,16 @@ Drawn upright and turned by `ROTATION` in render.py for the panel.
 
 Calendars come from each Google calendar's *secret address in iCal format*, so no OAuth is involved.
 
+## Components
+
+| Part | Notes |
+|---|---|
+| [Raspberry Pi Zero 2 W](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/) ([product brief](https://pip.raspberrypi.com/documents/RP-008359-DS-raspberry-pi-zero-2-w-product-brief.pdf)) | needs the 40-pin header: the WH variant, or solder one on |
+| [Waveshare 7.3inch e-Paper HAT (F)](https://www.waveshare.com/7.3inch-e-paper-hat-f.htm) ([manual](https://www.waveshare.com/wiki/7.3inch_e-Paper_HAT_(F)_Manual)) | ACeP, 7 inks, 800×480, ~35 s full refresh; panel, driver HAT and ribbon cable. Discontinued; the E6 successor [HAT (E)](https://www.waveshare.com/7.3inch-e-paper-hat-e.htm) needs another driver |
+| microSD card | Raspberry Pi OS Lite (64-bit) |
+| 5 V micro-USB power supply | 2.5 A per the product brief |
+| any USB webcam | development loop only |
+
 ## Local
 
 ```sh
@@ -28,8 +38,8 @@ bin/run [--today 2026-12-16]    # tmp/famcal.png, demo calendars until config.to
 
 Once:
 
-1. `bin/dev key` and append the line to `~/.ssh/authorized_keys` of `pizero@192.168.1.83`
-   (other address: `FAMCAL_PI=user@host`).
+1. Put the Pi's `user@host` into `.dev/pi` (git-ignored; `FAMCAL_PI=user@host` overrides it).
+   `bin/dev key` and append the line to `~/.ssh/authorized_keys` of that user on the Pi.
 2. `bin/dev ping`, then `bin/dev setup` in a real terminal, since sudo on the Pi asks for the password
    (apt packages, SPI, Waveshare driver, venv). It reboots the Pi once to turn SPI on.
 
@@ -43,4 +53,4 @@ After that `bin/dev loop` pushes, renders on the Pi, refreshes the panel and pri
 `FAMCAL_CAMERA=/dev/videoN` picks another camera, `bin/dev cameras` lists them.
 
 `bin/dev` reaches a LAN address and `/dev/video*`, which Claude's sandbox blocks, so it runs excluded:
-`/sandbox exclude /home/josua/Work/famcal/bin/dev *`.
+`/sandbox exclude /path/to/famcal/bin/dev *`.
