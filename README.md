@@ -5,9 +5,10 @@ Landscape, seven days from today as columns with hours down the side, in the loo
 (Arial 11 px, title bar, thin rules, today as a red selection bar). Appointments are coloured blocks from start
 to end, time and title on the first line, and share the width where they overlap. The hours shown are the
 week's appointments, padded within 7–20 as far as an hour still holds three lines. All-day events are a green
-bar across the top of a green frame; weekends are dithered light yellow, a double hairline parts the weeks. Drawn upright and turned by `ROTATION` in render.py for the panel.
+bar across the top of a green frame; weekends are dithered light yellow, a double hairline parts the weeks.
+Drawn upright and turned by `ROTATION` in render.py for the panel.
 
-<img src="docs/panel.jpg" width="320" alt="The panel in its packaging foam, showing the demo calendars, with the Raspberry Pi Zero 2 W beside it">
+<img src="docs/panel.jpg" width="480" alt="The panel showing a week of the demo calendars, with its ribbon cable and driver board">
 
 Calendars come from each Google calendar's *secret address in iCal format*, so no OAuth is involved.
 
@@ -19,21 +20,11 @@ bin/check                       # ruff + pytest
 bin/run [--today 2026-12-16]    # tmp/famcal.png, demo calendars until config.toml exists
 ```
 
-## Pi and camera loop
+## Pi, calendar and camera loop
 
-```plantuml
-@startuml
-skinparam monochrome false
-rectangle "Dell\nbin/dev" as dev #LightBlue
-rectangle "Pi Zero\n~/famcal/app" as pi #PaleGreen
-rectangle "e-paper 7.3\" (F)" as paper #Gold
-rectangle "laptop camera" as cam #Pink
-dev --> pi : push (rsync) / show (ssh)
-pi --> paper : SPI, ~30 s refresh
-cam --> paper : looks at
-cam --> dev : look → tmp/look/latest.jpg
-@enduml
-```
+![Google Calendar feeds the Pi hourly; the Pi drives the panel; bin/dev pushes code and the USB camera looks at the panel](docs/overview.png)
+
+`docs/overview.puml` is its source; render it with `plantuml -tpng docs/overview.puml`.
 
 Once:
 

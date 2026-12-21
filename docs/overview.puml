@@ -1,0 +1,17 @@
+@startuml
+!pragma layout smetana
+skinparam monochrome false
+skinparam defaultFontName "Noto Sans"
+skinparam shadowing false
+left to right direction
+cloud "Google Calendar\nsecret iCal addresses" as google #LightSkyBlue
+rectangle "Pi Zero 2 W\n<U+007E>/famcal/app\nfamcal.timer: hourly 06–23 + boot" as pi #PaleGreen
+rectangle "e-paper 7.3 inch (F)\n7 colours, 800×480" as paper #Gold
+rectangle "Dell\nbin/dev" as dev #LightBlue
+rectangle "USB camera\n(C920)" as cam #Pink
+google --> pi : HTTPS, .ics\nrecurrences expanded
+pi --> paper : SPI, ~30 s refresh\nonly if the picture changed
+dev --> pi : push (rsync) / show (ssh)
+cam --> paper : looks at
+cam --> dev : look: tmp/look/latest.jpg\nstraightened by homography
+@enduml
