@@ -22,35 +22,47 @@ Calendars come from each Google calendar's *secret address in iCal format*, so n
 | 5 V micro-USB power supply | 2.5 A per the product brief |
 | any USB webcam | development loop only |
 
-## Local
+## Setup
+
+You can try it without any hardware first:
 
 ```sh
-bin/setup                       # uv env, Arial from Microsoft's corefonts, .dev/pi_ed25519
-bin/check                       # ruff + pytest
-bin/run [--today 2026-12-16]    # tmp/famcal.png, demo calendars until config.toml exists
+bin/setup    # Python env via uv, Arial from Microsoft's corefonts, an SSH key for the Pi
+bin/check    # ruff and the tests
+bin/run      # renders tmp/famcal.png
 ```
 
-## Pi, calendar and camera loop
+Without a `config.toml` you get the demo calendars. `bin/run --today 2026-12-16` shows the week from the photo.
+
+To see your own calendars, copy `config.example.toml` to `config.toml` and add one entry per calendar. The URL is
+the calendar's secret address in iCal format (Google Calendar → Settings → the calendar → Integrate calendar).
+Treat it like a password: anyone who has it can read the calendar. That's why `config.toml` is git-ignored.
+
+For the panel:
+
+1. Flash Raspberry Pi OS Lite (64-bit) onto the microSD card. Enable SSH and Wi-Fi in the Raspberry Pi Imager.
+2. Put the HAT onto the Pi and connect the panel with the ribbon cable.
+3. Write the Pi's `user@host` into `.dev/pi`.
+4. Run `bin/dev key` and append its output to `~/.ssh/authorized_keys` on the Pi.
+5. Run `bin/dev ping`. It should print the OS and SPI.
+6. Run `bin/dev setup` in a real terminal. sudo on the Pi asks for your password. It installs the packages, the
+   Waveshare driver and a venv, turns SPI on and reboots the Pi if it has to.
+7. Run `bin/dev show`. After about 30 seconds your week is on the panel.
+8. Run `bin/dev install`. A timer on the Pi now checks the calendars every hour from 06:00 to 23:00 and once after
+   boot. The panel only refreshes if the picture changed. `bin/dev status` shows the last run.
+
+## Development
 
 ![Google Calendar feeds the Pi hourly; the Pi drives the panel; bin/dev pushes code and the USB camera looks at the panel](docs/overview.png)
 
-`docs/overview.puml` is its source; render it with `plantuml -tpng docs/overview.puml`.
+I develop with a USB webcam pointed at the panel. That way I see the real colours without walking over to it.
 
-Once:
+`bin/dev calibrate` shows ArUco markers on the panel and learns how to straighten the camera picture. Run it again
+whenever the camera or the panel moves. After that `bin/dev loop` pushes the code, renders on the Pi, refreshes the
+panel and prints the path of a straightened 800×480 photo. `bin/dev cameras` lists the cameras and
+`FAMCAL_CAMERA=/dev/videoN` picks another one.
 
-1. Put the Pi's `user@host` into `.dev/pi` (git-ignored; `FAMCAL_PI=user@host` overrides it).
-   `bin/dev key` and append the line to `~/.ssh/authorized_keys` of that user on the Pi.
-2. `bin/dev ping`, then `bin/dev setup` in a real terminal, since sudo on the Pi asks for the password
-   (apt packages, SPI, Waveshare driver, venv). It reboots the Pi once to turn SPI on.
-
-Then `bin/dev calibrate` once (and whenever the camera moves): it shows ArUco markers on the panel and stores
-how to straighten the webcam picture in `.dev/rectify.json`.
-
-`bin/dev install` puts a user timer on the Pi (linger on, so it runs from boot without a login): on the hour from 06:00 to 23:00 (the night stays quiet)
-it renders and refreshes the panel only if the picture changed. `bin/dev status` shows its last run.
-
-After that `bin/dev loop` pushes, renders on the Pi, refreshes the panel and prints the path of a straightened 800×480 camera picture.
-`FAMCAL_CAMERA=/dev/videoN` picks another camera, `bin/dev cameras` lists them.
-
-`bin/dev` reaches a LAN address and `/dev/video*`, which Claude's sandbox blocks, so it runs excluded:
+`bin/dev` needs the LAN and `/dev/video*`. Claude Code's sandbox blocks both, so I excluded it:
 `/sandbox exclude /path/to/famcal/bin/dev *`.
+
+The diagram's source is `docs/overview.puml` (`plantuml -tpng docs/overview.puml`).
