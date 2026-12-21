@@ -23,7 +23,7 @@ PALETTE = {
     "yellow": (255, 255, 0),
     "orange": (255, 128, 0),
 }
-BLACK, WHITE, RED, YELLOW = PALETTE["black"], PALETTE["white"], PALETTE["red"], PALETTE["yellow"]
+BLACK, WHITE, RED = PALETTE["black"], PALETTE["white"], PALETTE["red"]
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
@@ -38,7 +38,7 @@ TITLE_HEIGHT = 28
 DAY_HEADER = 18
 HEADER_BOTTOM = TITLE_HEIGHT + DAY_HEADER
 AXIS = 18  # hour labels left of the days
-FRAME = 2  # every all-day event frames its days with a ring this wide
+ARROW = 4  # width of the arrows around today's heading
 SIZE, STEP = 11, 14  # type size, height of an all-day line
 LINE = 12  # line height inside an appointment
 RADIUS = 3
@@ -119,14 +119,12 @@ class Layout:
         left = self.x(column) + (3 if self.week_break(column) else 1)
         return left, self.x(column + 1) - 1
 
-    def depth(self, column: int) -> int:
-        rings = max((band.lane + 1 for band in self.bands if band.first <= column <= band.last), default=0)
-        return rings * FRAME
+    def all_day(self, column: int) -> bool:
+        return any(band.first <= column <= band.last for band in self.bands)
 
     def content(self, column: int) -> tuple[int, int]:
         left, right = self.inner(column)
-        depth = self.depth(column)
-        return left + depth + 1, right - depth - 1
+        return left + 1, right - 1
 
     def lane_top(self, lane: int) -> int:
         return HEADER_BOTTOM + 3 + lane * STEP
@@ -137,7 +135,7 @@ class Layout:
 
     @property
     def time_bottom(self) -> int:
-        return CANVAS[1] - 2 - self.lanes * FRAME
+        return CANVAS[1] - 2
 
     def y(self, hours: float) -> int:
         span = self.last_hour - self.first_hour
@@ -264,9 +262,10 @@ def render_upright(today: date, events: list[Event]) -> Image.Image:
 
     for column, day in enumerate(plan.days):
         left, right = plan.inner(column)
-        if day.weekday() >= 5:
-            # Every fourth pixel yellow: a light yellow the panel can show.
-            image.paste(_dither(right - left + 1, height - TITLE_HEIGHT - 1), (left, TITLE_HEIGHT + 1))
+        # Every fourth pixel in colour: a light tint the panel can show.
+        tint = ALL_DAY if plan.all_day(column) else "yellow" if day.weekday() >= 5 else None
+        if tint:
+            image.paste(_dither(right - left + 1, height - TITLE_HEIGHT - 1, tint), (left, TITLE_HEIGHT + 1))
     left, right = plan.inner(0)
     # The iPod's selection bar, in red: today is always the first day.
     draw.rectangle((left, TITLE_HEIGHT + 1, right, HEADER_BOTTOM - 1), fill=RED)
@@ -283,10 +282,7 @@ def render_upright(today: date, events: list[Event]) -> Image.Image:
         _day_header(draw, plan, column, day)
 
     for band in plan.bands:
-        _frame(draw, plan, band)
-    for band in plan.bands:
-        inset = band.lane * FRAME
-        left, right = plan.inner(band.first)[0] + inset, plan.inner(band.last)[1] - inset
+        left, right = plan.inner(band.first)[0], plan.inner(band.last)[1]
         _all_day_line(draw, (left, plan.lane_top(band.lane), right), band)
     for block in plan.blocks:
         _appointment(draw, plan.block_box(block), block, plan.days[block.column])
@@ -322,25 +318,24 @@ def _day_header(draw, plan: Layout, column: int, day: date) -> None:
     label = f"{weekday} {day.day}" if day.day != 1 else f"{weekday} 1. {MONTHS[day.month - 1]}"
     heading = _font(SIZE, bold=True)
     left, right = plan.content(column)
+    centre = (left + right + 1) // 2
     baseline = TITLE_HEIGHT + 1 + _centred(DAY_HEADER)
+    half = heading.getlength(label) / 2
     if column == 0:
-        draw.text((left + 2, baseline), label, font=heading, fill=WHITE, anchor="ls")
-        if heading.getlength(label + " >") < right - left - 4:
-            draw.text((right - 2, baseline), ">", font=heading, fill=WHITE, anchor="rs")
+        draw.text((centre, baseline), label, font=heading, fill=WHITE, anchor="ms")
+        # Two arrows point at today from both sides, a gap away from the label.
+        tip, height = round(half) + 6, _cap() - 1
+        top = baseline - _cap() + 1
+        for side in (-1, 1):
+            point = centre + side * tip
+            back = point + side * ARROW
+            draw.polygon([(back, top), (point, top + height // 2), (back, top + height)], fill=WHITE)
         return
-    if day.weekday() >= 5:
+    if plan.all_day(column) or day.weekday() >= 5:
         draw.rectangle(
-            (left, TITLE_HEIGHT + 2, left + heading.getlength(label) + 3, HEADER_BOTTOM - 2), fill=WHITE
+            (centre - half - 3, TITLE_HEIGHT + 2, centre + half + 2, HEADER_BOTTOM - 2), fill=WHITE
         )
-    draw.text((left + 2, baseline), label, font=heading, fill=BLACK, anchor="ls")
-
-
-def _frame(draw, plan: Layout, band: Band) -> None:
-    inset = band.lane * FRAME
-    left = plan.inner(band.first)[0] + inset
-    right = plan.inner(band.last)[1] - inset
-    box = (left, TITLE_HEIGHT + 1 + inset, right, CANVAS[1] - 1 - inset)
-    draw.rectangle(box, outline=PALETTE[ALL_DAY], width=FRAME)
+    draw.text((centre, baseline), label, font=heading, fill=BLACK, anchor="ms")
 
 
 def _all_day_line(draw, where, band: Band) -> None:
@@ -348,8 +343,8 @@ def _all_day_line(draw, where, band: Band) -> None:
     ink, _ = _inks(ALL_DAY)
     bold = _font(SIZE, bold=True)
     draw.rectangle((left, top, right, top + STEP - 2), fill=PALETTE[ALL_DAY], outline=BLACK)
-    label = _fit(band.label, bold, right - left - 2 * FRAME - 4)
-    draw.text((left + FRAME + 2, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
+    label = _fit(band.label, bold, right - left - 5)
+    draw.text((left + 3, top + _centred(STEP - 2)), label, font=bold, fill=ink, anchor="ls")
 
 
 def _rows(box) -> int:
@@ -386,12 +381,12 @@ def _inks(color: str):
 
 
 @cache
-def _dither(width: int, height: int) -> Image.Image:
+def _dither(width: int, height: int, tint: str) -> Image.Image:
     tile = Image.new("RGB", (width, height), WHITE)
     pixels = tile.load()
     for y in range(0, height, 2):
         for x in range(y // 2 % 2, width, 2):
-            pixels[x, y] = YELLOW
+            pixels[x, y] = PALETTE[tint]
     return tile
 
 

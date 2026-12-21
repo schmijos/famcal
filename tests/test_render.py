@@ -1,9 +1,9 @@
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 from zoneinfo import ZoneInfo
 
 from famcal.agenda import Event
 from famcal.render import (
-    FRAME,
     HEADER_BOTTOM,
     PALETTE,
     TITLE_HEIGHT,
@@ -204,7 +204,13 @@ def test_appointment_past_midnight_continues_the_next_morning():
     assert plan.first_hour == 0
 
 
-def test_all_day_event_is_a_green_line_on_top_and_frames_its_day_in_green_whatever_its_calendar():
+def tint_ratio(image, plan, column, colour):
+    x = middle_of_column(plan, column)
+    patch = image.crop((x - 10, plan.y(12.2), x + 10, plan.y(12.8)))
+    return {c: n for n, c in patch.getcolors()}.get(PALETTE[colour], 0) / (patch.width * patch.height)
+
+
+def test_all_day_event_is_a_green_line_on_top_and_tints_its_day_light_green_whatever_its_calendar():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "blue")
 
     plan = layout(WEDNESDAY, [rubbish])
@@ -212,17 +218,13 @@ def test_all_day_event_is_a_green_line_on_top_and_frames_its_day_in_green_whatev
 
     left, right = plan.inner(1)
     top = plan.lane_top(0)
-    assert colours_in(image, (left + 3, top + 2, right - 3, top + 10)) == {
-        PALETTE["green"],
-        PALETTE["white"],
-    }
-    assert image.getpixel((left, plan.y(12))) == PALETTE["green"]
-    assert image.getpixel((right, plan.y(12))) == PALETTE["green"]
+    assert colours_in(image, (left + 3, top + 2, right - 3, top + 10)) == {PALETTE["green"], PALETTE["white"]}
+    assert 0.15 < tint_ratio(image, plan, 1, "green") < 0.35
+    assert tint_ratio(image, plan, 2, "green") == 0
     assert PALETTE["blue"] not in colours_in(image, (0, 0, 800, 480))
-    assert PALETTE["green"] not in colours_in(image, column_body(plan, 2))
 
 
-def test_all_day_line_is_square_with_a_black_edge_and_spans_its_frame_from_side_to_side():
+def test_all_day_line_is_square_with_a_black_edge_and_spans_its_day_from_side_to_side():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
 
     plan = layout(WEDNESDAY, [rubbish])
@@ -235,20 +237,21 @@ def test_all_day_line_is_square_with_a_black_edge_and_spans_its_frame_from_side_
     assert image.getpixel((right - 1, top + 1)) == PALETTE["green"]
 
 
-def test_multi_day_event_frames_its_days_as_one():
+def test_multi_day_event_tints_all_its_days_and_a_weekend_day_turns_green():
     holidays = all_day("Skiferien", THURSDAY, date(2026, 12, 19), "blue")
 
     plan = layout(WEDNESDAY, [holidays])
     image = render_upright(WEDNESDAY, [holidays])
 
-    thursday, friday, saturday = 1, 2, 3
-    assert image.getpixel((plan.inner(thursday)[0], plan.y(12))) == PALETTE["green"]
-    assert image.getpixel((plan.inner(thursday)[1], plan.y(12))) != PALETTE["green"]
-    assert image.getpixel((plan.inner(saturday)[1], plan.y(12))) == PALETTE["green"]
-    assert image.getpixel((plan.x(friday), 479)) == PALETTE["green"]
+    wednesday, thursday, friday, saturday, sunday = 0, 1, 2, 3, 4
+    for day in (thursday, friday, saturday):
+        assert 0.15 < tint_ratio(image, plan, day, "green") < 0.35
+    assert tint_ratio(image, plan, saturday, "yellow") == 0
+    assert tint_ratio(image, plan, wednesday, "green") == 0
+    assert tint_ratio(image, plan, sunday, "green") == 0
 
 
-def test_two_all_day_events_on_one_day_nest_their_frames_into_a_thicker_one():
+def test_two_all_day_events_on_one_day_stack_their_lines():
     rubbish = all_day("Kehricht", THURSDAY, THURSDAY, "green")
     birthday = all_day("Geburtstag Lea", THURSDAY, THURSDAY, "orange")
 
@@ -256,9 +259,32 @@ def test_two_all_day_events_on_one_day_nest_their_frames_into_a_thicker_one():
     image = render_upright(WEDNESDAY, [rubbish, birthday])
 
     left = plan.inner(1)[0]
-    ring = [image.getpixel((left + dx, plan.y(12.5))) for dx in range(2 * FRAME + 1)]
-    assert ring == [PALETTE["green"]] * (2 * FRAME) + [PALETTE["white"]]
     assert plan.lanes == 2
+    assert image.getpixel((left + 1, plan.lane_top(0) + 1)) == PALETTE["green"]
+    assert image.getpixel((left + 1, plan.lane_top(1) + 1)) == PALETTE["green"]
+
+
+def test_day_headings_are_centred_in_their_columns():
+    plan = layout(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
+
+    left, right = plan.content(1)
+    header = image.crop((left, TITLE_HEIGHT + 1, right + 1, HEADER_BOTTOM))
+    ink = header.point(lambda v: 255 if v == 0 else 0).convert("L").getbbox()
+    assert abs(ink[0] - (header.width - ink[2])) <= 2
+
+
+def test_today_is_pointed_at_by_two_white_arrows_a_gap_away_from_its_heading():
+    plan = layout(WEDNESDAY, [])
+    image = render_upright(WEDNESDAY, [])
+
+    left, right = plan.content(0)
+    row = HEADER_BOTTOM - 1 - (HEADER_BOTTOM - TITLE_HEIGHT) // 2
+    whites = [x for x in range(left, right + 1) if image.getpixel((x, row)) == PALETTE["white"]]
+    centre = (left + right + 1) / 2
+    assert abs((centre - whites[0]) - (whites[-1] - centre)) <= 2
+    gaps = [b - a for a, b in pairwise(whites) if b - a > 1]
+    assert len(gaps) >= 2 and min(gaps[0], gaps[-1]) > 4
 
 
 def test_appointment_lasting_a_day_or_longer_is_shown_like_an_all_day_event():
